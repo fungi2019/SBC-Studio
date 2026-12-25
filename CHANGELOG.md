@@ -1,5 +1,12 @@
 # Changes
 
+## 0.3.4 · 2026-12-26
+
+- Full scans now start automatically only when the saved club inventory is empty. Removed automatic scans after 20 changes, after 24 hours and before every search. Manual scan and resume remain available.
+- Confirmed submissions and arrivals still update the saved inventory. Unverified pack arrivals stay out of the solver. An interrupted manual refresh preserves the previous list.
+- The TOTW permission alone never starts a scan. When a challenge requires TOTW, the solver reuses verified cards and checks the filtered list only if unclassified special cards could help. The panel identifies these checks separately.
+- Club identity, active squad protection and pending submissions are still checked before automated submissions. Tested with simulated Web App screens and inventory changes.
+
 ## 0.3.3 · 2026-12-26
 
 - Club scans follow the player list to the end even when EA shows too few players, too many players, zero or no count. A mismatch alone no longer starts a second full sweep or blocks saving and solving.

@@ -1,4 +1,4 @@
-# SBC Studio 0.3.3
+# SBC Studio 0.3.4
 
 [한국어 안내](README.ko.md) · [Changes](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
 
@@ -11,7 +11,7 @@ An unofficial Chrome extension for building Ultimate Team squads from your club 
 | Action | Effect |
 | --- | --- |
 | Scan club | Navigates the Web App and reads visible player cards. Active squad protection is on by default. |
-| Find squad | Searches for a solution. It may scan the club first and show estimated purchase suggestions if enabled. |
+| Find squad | Uses saved players. A full scan starts automatically only when the saved inventory is empty. Purchase suggestions are optional. |
 | Fill empty slots | Places players in the editor after confirmation. Final submission stays manual. |
 | Repeat and submit | After confirmation, submits eligible squads up to your count or until the solver stops finding squads. |
 | Daily upgrades | Optional. Only Daily Bronze Upgrade and Daily Silver Upgrade, up to three remaining runs each. Automatic login runs are off by default. |
@@ -48,7 +48,9 @@ For an update, back up your current folder, keep any custom CSV separately, repl
 - Only English EA labels are recognized. The solver estimates chemistry and ratings. A failed search can miss a valid squad.
 - Batch runs start with an empty squad and require one repeatable challenge. They keep five eligible common cards per tier and exclude loans, Evolutions, active and special cards. Check the list after club or active squad changes.
 - Stop interrupts future steps. A submitted squad cannot be restored. If the receipt is uncertain, the app holds those cards and stops. Verify the actual outcome before resolving the pending entry.
-- The Web App player count can lag. A scan follows the player list to the last page and saves the cards it found even if the count differs. Only verified cards can enter squads. Missing cards are never filled in from the old list. A full refresh is normally due after 20 changes or 24 hours.
+- Full club scans run automatically only with zero saved players. This applies to single searches, repeat runs and daily upgrades. Confirmed arrivals and submissions update the saved list. Use **Rescan club** to pick up missed pack items or changes made on another device. If the club or player protections cannot be verified, review the warning before continuing.
+- **Allow TOTW only when required** gives permission to use Team of the Week players in a squad that requires them. When needed, the panel checks the filtered results and remembers which saved cards match. It skips this search if enough eligible TOTW cards are already known. Automatic submission still excludes TOTW challenges.
+- The Web App player count can lag. A scan follows the player list to the last page and saves the cards it found even if the count differs. Only verified cards can enter squads. Missing cards are never filled in from the old list.
 - If the scan stops early, the previous list stays saved. Resume on the same club’s player list or restart the scan. If a submission is still pending, check the result before confirming or cancelling the hold.
 - Daily login runs require the Home screen. They do not run on a timer or start when a reset occurs in an already open tab.
 

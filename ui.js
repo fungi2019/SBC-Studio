@@ -31,10 +31,10 @@ main{max-height:calc(100vh - 90px)}#main{width:min(440px,calc(100vw - 24px));ove
 @media(max-width:412px){header,.flex{flex-wrap:wrap}#times30{flex-basis:65%!important}}
 </style>
 <button id="abort30" hidden style="width:100%;display:block;background:#803436;border:1px solid #ffb0ac;color:white;font-weight:bold;margin-bottom:5px">반복 중지</button><button id="halt13" hidden style="display:block;width:100%;min-width:148px;background:#803436;color:white;border:1px solid #ffb0ac;padding:10px;font-weight:bold;margin-bottom:5px">클럽 수집 중지</button><button id="chip" hidden>SBC Studio</button><main id="main">
-<header><div><b>RRB &nbsp; / &nbsp; FC 27 &nbsp; · &nbsp; 0.3.3</b><h1>SBC Studio</h1></div><div class="flex"><select aria-label="Language / 언어" id="language31"><option value="en">English</option><option value="ko">한국어</option></select><button id="hide">접기</button></div></header><small id="langNote31">EA 웹앱 언어는 영어로 설정하세요.</small>
+<header><div><b>RRB &nbsp; / &nbsp; FC 27 &nbsp; · &nbsp; 0.3.4</b><h1>SBC Studio</h1></div><div class="flex"><select aria-label="Language / 언어" id="language31"><option value="en">English</option><option value="ko">한국어</option></select><button id="hide">접기</button></div></header><small id="langNote31">EA 웹앱 언어는 영어로 설정하세요.</small>
 <div class="grid"><div>
 <section><div class="flex"><h2 id="count"></h2><button id="scan">클럽 수집</button></div>
-<div id="progress" role="status" style="color:#83f1cb;font-size:13px;margin:5px 0"></div><button class="wide" id="resume" hidden>이어서 수집</button><small id="age"></small><label><input id="active" type="checkbox" checked> 수집 시 활성 스쿼드 보호</label><label><input type="checkbox" id="always"> 매번 조합 찾기 전 클럽 전체 갱신</label><small id="syncStatus"></small><div id="pending12"></div><details id="history12" hidden><summary>최근 카드 이동</summary><small id="historyRows12" style="white-space:pre-line"></small></details>
+<div id="progress" role="status" style="color:#83f1cb;font-size:13px;margin:5px 0"></div><button class="wide" id="resume" hidden>이어서 수집</button><small id="age"></small><label><input id="active" type="checkbox" checked> 수집 시 활성 스쿼드 보호</label><small id="syncStatus"></small><div id="pending12"></div><details id="history12" hidden><summary>최근 카드 이동</summary><small id="historyRows12" style="white-space:pre-line"></small></details>
 <div class="flex"><button id="list">챌린지 조회</button><button id="demo">연습 모드</button></div>
 <button id="directory" class="wide">구단 DB 수집</button><small id="dbInfo"></small><small id="available"></small></section>
 <section id="batch30" hidden>
@@ -89,15 +89,36 @@ main{max-height:calc(100vh - 90px)}#main{width:min(440px,calc(100vw - 24px));ove
 <small id="warning">일반 배치는 미제출 · 반복과 출석은 자동 제출 · 자동 구매 없음 · EA 규정상 자동 조작은 제재 위험이 있습니다.</small>
 </section>
 <details><summary>사용 방법과 한계</summary>
-<p>클럽을 먼저 갱신하고 영문 웹앱에서 원하는 SBC 편집 화면을 여세요. 자동 인식 후 조합 찾기를 누르세요. 자동 조작 중 다른 메뉴를 누르지 마세요.</p>
+<p>영문 웹앱에서 원하는 SBC를 연 뒤 조합 찾기를 누르세요. 자동 조작 중에는 다른 메뉴를 누르지 마세요.</p>
 <p>선택한 미션을 직접 열어 둬도 됩니다. 기존 카드가 일치하면 빈칸만 채우며 중지하면 이미 배치한 카드는 남습니다. 마지막 조건 판정은 웹앱에서 확인하세요.</p>
-<p>팀 평점 하한은 산술평균으로 검사합니다. 상한이 있으면 안전하게 각 카드도 해당 수치 이하로 제한합니다. 조직력은 일반 카드 기준 추정치입니다. 탐색 실패는 불가능하다는 증명이 아닙니다. 확인된 제출은 즉시 차감합니다. EA 총수 차이만으로 명단을 바꾸지 않습니다. 결과 미확정 카드는 조합에서 보류합니다. 보류 내역을 펼쳐 실제 결과를 확인하세요. 20회 변동 또는 24시간 후 다음 계산 때 전체 대조합니다. 구매한 선수는 클럽으로 보내고 거래 가능 카드도 허용하세요.</p></details>
+<p>팀 평점 하한은 산술평균으로 검사합니다. 상한이 있으면 안전하게 각 카드도 해당 수치 이하로 제한합니다. 조직력은 일반 카드 기준 추정치입니다. 탐색 실패는 불가능하다는 증명이 아닙니다. 확인된 제출은 즉시 차감합니다. EA 총수 차이만으로 명단을 바꾸지 않습니다. 결과 미확정 카드는 조합에서 보류합니다. 보류 내역을 펼쳐 실제 결과를 확인하세요. 저장된 선수가 0장일 때만 자동 수집합니다. 필요할 때 전체 갱신을 누르세요. 구매한 선수는 클럽으로 보내고 거래 가능 카드도 허용하세요.</p></details>
 </div></div></main>`
 const language31=await StudioLanguage.attach(root,live)
 // Attach only after localization to avoid a flash of the Korean template.
 document.body.append(host)
 const ask31=message=>confirm(language31.translate(message))
-let saved=live?(await chrome.storage.local.get('studio')).studio||{}:{},demo=!live,plan=null,busy=false,stop=false
+async function readStudio(){
+ const data=(await chrome.storage.local.get('studio')).studio||{}
+ // A failed scan or unrecognized move used to schedule another scan. Keep
+ // the last saved cards and leave unseen players out until a manual refresh.
+ if(data.delta||data.dirty==='SBC 수량 확인')data.dirty='이전 버전 미확정 변동 확인 필요'
+ else if(data.dirty==='카드 이동 식별 불가'||data.dirty?.startsWith('갱신 미완료 · ')){
+  data.change=data.dirty+' · 저장된 명단 사용 중'
+  data.dirty=''
+ }
+ return data
+}
+let saved=live?await readStudio():{},demo=!live,plan=null,busy=false,stop=false
+const hasInventory=()=>Array.isArray(saved.pool)&&saved.pool.length>0
+function inventoryIssue(){
+ if(!hasInventory())return ''
+ const account=Web.clubName()
+ if(account&&account!==saved.club)return '클럽 변경 감지'
+ if(saved.dirty)return saved.dirty
+ if(saved.inventoryVersion!==4)return '이전 버전 명단'
+ if($('active').checked&&!saved.hasActiveScan)return '활성 보호 변경'
+ return ''
+}
 const save=()=>live?chrome.storage.local.set({studio:saved}):null,log=s=>{$('note').textContent=s;if(scanning)$('progress').textContent=s};let scanning=false
 let db=live?(await chrome.storage.local.get('clubDirectory24')).clubDirectory24:null
 Solver.setDirectory(db&&Object.keys(db.groups).length===db.total?db:null)
@@ -114,18 +135,18 @@ function display(){
  dbStatus();$('resume').hidden=!pending
  $('resume').disabled=busy||!pending
  $('resume').textContent='수동으로 이어서 수집'
- $('scan').textContent=pending?'처음부터 수집':saved.pool?'전체 갱신':'클럽 수집'
+ $('scan').textContent=pending?'처음부터 수집':hasInventory()?'전체 갱신':'클럽 수집'
  $('active').parentElement.hidden=demo;$('count').textContent=(demo?'연습':'내 클럽')+' · '+pool().length+'장'+(!demo&&pending12().length?' (보류 제외)':'')
  $('age').textContent=demo?'기존 8개 조합의 예시 카드 · 실제 계정과 분리':saved.date?'최종 반영 '+saved.date:'영문 웹앱에서 클럽을 수집하세요.'
  if(!demo&&saved.pool?.length){
   const a=saved.pool
-  $('age').textContent+=saved.inventoryVersion!==4?' · 업데이트 후 첫 계산 전 전체 대조':' · 임대 '+a.filter(q=>q.loan).length+'장 · 진화 '+a.filter(q=>q.evo).length+'장 보호 (진행 '+a.filter(q=>q.evo==='progress').length+', 완료 '+a.filter(q=>q.evo==='completed').length+')'
+  $('age').textContent+=' · 임대 '+a.filter(q=>q.loan).length+'장 · 진화 '+a.filter(q=>q.evo).length+'장 보호 (진행 '+a.filter(q=>q.evo==='progress').length+', 완료 '+a.filter(q=>q.evo==='completed').length+')'
  }
- $('syncStatus').textContent=demo?'':saved.dirty?saved.dirty+' · 전체 갱신 예정':!saved.pool?'클럽을 수집하세요.':due()?'다음 계산 전 정기 전체 대조':pending12().length?'미확정 카드는 조합에서 제외 · 실제 결과를 확인하세요.':saved.change||''
+ const issue=demo?'':inventoryIssue()
+ $('syncStatus').textContent=demo?'':issue?issue+' · 전체 갱신을 눌러 명단을 확인하세요.':pending12().length?'미확정 카드는 조합에서 제외 · 실제 결과를 확인하세요.':!hasInventory()?'조합을 찾을 때 클럽을 자동 수집합니다.':saved.change||''
  show12()
  $('history12').hidden=demo||!saved.log12?.length||saved.club!==Web.clubName()
  $('historyRows12').textContent=(saved.log12||[]).map(x=>x.at+' · '+x.text+'\n'+x.names.join(', ')).join('\n\n')
- $('always').parentElement.hidden=demo
  $('demo').textContent=demo?'내 클럽으로':'연습 모드'
  for(let id of ['scan','list','open','clear','quotes'])$(id).disabled=demo||busy
  const d=sets[index()]
@@ -229,7 +250,6 @@ $('clear').onclick=()=>{if(ask31('로컬에 저장된 선수 목록만 삭제할
 
 let revision=0,receipt=null,lastSection='',syncing=false
 let review14=null
-const due=()=>saved.inventoryVersion!==4||!saved.auditedAt||Date.now()-saved.auditedAt>=86400000||(saved.changes||0)>=20
 const pending12=()=>saved.moves12||[]
 function usable12(){
  const all=saved.pool||[]
@@ -301,7 +321,6 @@ function settle12(m,ok,expected=false){
    if(add)items.set(k,m.cards[i]);else items.delete(k)
   }
   saved.pool=[...items.values()].sort((a,b)=>a.r-b.r)
-  saved.changes=(saved.changes||0)+1
   saved.date=new Date().toLocaleString(language31.locale())
   change=(add?'클럽 입고':m.kind==='sbc'?'SBC 제출':'클럽 이동')+' · '+(add?'추가 ':'제외 ')+m.keys.length+'장 · 현재 '+items.size+'장'
   saved.log12=[{text:change,at:saved.date,names:m.cards.map(q=>q.a+' '+q.r)},...(saved.log12||[])].slice(0,10)
@@ -378,7 +397,15 @@ function observeAction(label,snap){
  }
  const event=snap?.event||Web.transferRows(label)
  if(!event||event.ignore)return
- if(event.unknown){dirty('카드 이동 식별 불가');return}
+ if(event.unknown){
+  if(event.kind==='add'){
+   // Incoming cards have never been available to the solver. Omitting an
+   // unreadable pack cannot make the existing inventory unsafe.
+   saved.change='미확인 입고 제외 · 저장된 명단 사용 중'
+   persist12()
+  }else dirty('클럽에서 나간 카드 확인 필요')
+  return
+ }
  const old=new Map(saved.pool.map(q=>[Web.cardKey(q),q]))
  const selected=new Map()
  for(const q of event.cards){
@@ -445,7 +472,6 @@ async function refreshClub(resume=false,reason='수동 수집'){
  $('halt13').hidden=false;$('halt13').disabled=false
  const old=saved.pool||[]
  try{
-  if(saved.pool){delete saved.delta;saved.dirty='갱신 미완료 · '+reason;await save()}
   log(resume?'중단 지점 확인 중':'클럽 최신 목록 확인 중')
   let detail='',report=null
   const history=Array.isArray(saved.scanHistory)&&saved.club===Web.clubName()?saved.scanHistory.slice(-5):[]
@@ -466,7 +492,8 @@ async function refreshClub(resume=false,reason='수동 수집'){
   const change=detail+' · 추가 '+added+'장 · 제외 '+removed+'장 · '+reason
   // Seeing a card (or missing it) cannot confirm a pending SBC submission.
   const moves12=pending12().filter(m=>m.club===club&&m.kind==='sbc'&&m.keys.length).map(m=>({...m,rescanned:true}))
-  const next={...saved,moves12,log12:saved.club===club?saved.log12:[],scanHistory:[...history,report].slice(-5),recentSubmit:null,club,pool:a,dirty:'',change,auditedAt:Date.now(),changes:0,inventoryVersion:4,hasActiveScan:$('active').checked,date:new Date().toLocaleString(language31.locale())}
+  const next={...saved,moves12,log12:saved.club===club?saved.log12:[],scanHistory:[...history,report].slice(-5),recentSubmit:null,club,pool:a,dirty:'',change,inventoryVersion:4,hasActiveScan:$('active').checked,date:new Date().toLocaleString(language31.locale())}
+  delete next.delta;delete next.auditedAt;delete next.changes
   await chrome.storage.local.set({studio:next})
   saved=next;transfers12=[];revision++
   if(typeof learn27==='function')await learn27(a).catch(e=>$('db27').textContent=e.message)
@@ -481,16 +508,21 @@ async function refreshClub(resume=false,reason='수동 수집'){
   throw e
  }finally{$('halt13').hidden=true;syncing=false;scanning=false}
 }
-async function ensureFresh(i){
+async function ensureInventory(i){
  verifyReceipt();checkTransfers12()
  const account=Web.clubName()
- const restore=!!sets[i]&&Web.ready(sets[i])
  if(!account)throw Error('로그인한 클럽을 확인할 수 없습니다.')
- if(saved.club===account&&pending12().some(m=>!m.keys.length)&&!saved.dirty)throw Error('제출 선수 미식별 · 취소 여부 확인 또는 전체 갱신이 필요합니다.')
- const always=$('always').checked
- const why=!saved.pool?'최초 수집':account!==saved.club?'클럽 변경':always?'매번 갱신 설정':$('active').checked&&!saved.hasActiveScan?'활성 보호 변경':saved.dirty||due()&&'정기 대조'
- if(!why)return false
- await refreshClub(false,why)
+ if(saved.club===account&&pending12().some(m=>!m.keys.length))throw Error('제출 선수 미식별 · 취소 여부 확인 또는 전체 갱신이 필요합니다.')
+ // Count the saved inventory, including protected and held players. A shortage
+ // of eligible cards must never trigger a club rebuild.
+ if(hasInventory()){
+  const issue=inventoryIssue()
+  if(issue)throw Error(issue+' · 전체 갱신을 눌러 명단을 확인하세요.')
+  return false
+ }
+ const restore=!!sets[i]&&Web.ready(sets[i])
+ await refreshClub(false,'최초 수집')
+ if(account!==saved.club||account!==Web.clubName())throw Error('클럽 변경 감지')
  if(restore&&!sets[i].dynamic)await Web.open(i)
  return true
 }
@@ -520,6 +552,29 @@ $('bio').onclick=()=>task(async()=>{
  invalidate();await save();search();log(b.q.a+' · '+b.label+(b.points?' · '+b.points.toLocaleString()+'점':''))
 })
 $('solve').onclick=()=>task(()=>calculate25())
+// The unfiltered list only identifies specials. A successful filtered search
+// records true or false per card. A new arrival has no classification yet.
+function needsRarity(kind,mission,options){
+ const cards=pool()
+ if(kind==='rare')return !cards.some(q=>q.rare)&&cards.some(q=>q.rare==null&&!q.loan&&!q.evo&&!q.incomplete)
+ const eligible=Solver.eligible(mission,options)
+ const allowed=q=>(q.u||options.trade)&&eligible(q)
+ const need=Math.max(...mission.rules.filter(r=>r.kind==='totw'&&r.op!=='max').map(r=>r.v))
+ if(cards.filter(q=>q.totw&&allowed(q)).length>=need)return false
+ return cards.some(q=>q.special&&q.totw==null&&allowed({...q,totw:true}))
+}
+async function checkRarity(kind){
+ const label=kind==='totw'?'TOTW':'Rare'
+ const before=revision
+ const progress=msg=>{log(msg);$('progress').textContent=msg}
+ progress(label+' 필터만 확인 중')
+ try{
+  const updated=await Web.filteredRarity(kind,saved.pool,progress)
+  if(stop||before!==revision||saved.club!==Web.clubName())throw Error('카드 이동 감지 · 다시 계산하세요.')
+  saved.pool=updated;await save();search()
+  progress(label+' 확인 '+updated.filter(q=>q[kind]).length+'장')
+ }catch(e){progress(e.message);throw e}
+}
 async function calculate25(route){
  invalidate()
  if(!demo&&$('follow').checked&&Web.detect())recognize(true)
@@ -534,14 +589,10 @@ async function calculate25(route){
  }
  const required=k=>mission.rules?.some(r=>r.kind===k&&r.op!=='max'&&r.v>0)
  if(required('totw')&&!$('totw').checked)throw Error('이주의 팀 필수 미션입니다. TOTW 사용 허용을 확인하세요.')
- if(!demo)await ensureFresh(i)
+ if(!demo)await ensureInventory(i)
  if(!demo)for(const kind of ['totw','rare']){
   if(!required(kind))continue
-  if(kind==='rare'&&pool().some(q=>q.rare))continue
-  const beforeRarity=revision
-  const updated=await Web.filteredRarity(kind,saved.pool,log)
-  if(stop||beforeRarity!==revision||saved.club!==Web.clubName())throw Error('카드 이동 감지 · 다시 계산하세요.')
-  saved.pool=updated;await save();search()
+  if(needsRarity(kind,mission,opts()))await checkRarity(kind)
   if(!$('market').checked&&!pool().some(q=>q[kind]))throw Error('일치하는 '+kind+' 카드가 없습니다.')
  }
  if(stop||(!demo&&saved.dirty))throw Error('갱신이 완료되지 않았습니다. 다시 시도하세요.')
@@ -575,14 +626,13 @@ async function calculate25(route){
  plan.s.forEach((q,j)=>row(q,sets[i].pos[j],'plan'))
 }
 $('place').onclick=()=>{if(!live||demo||!plan||plan.buy)return
- if(saved.dirty||saved.club!==Web.clubName()){invalidate();log('클럽을 갱신하려면 조합 찾기를 누르세요.');return}
+ if(inventoryIssue()||saved.club!==Web.clubName()){invalidate();log('전체 갱신을 눌러 명단을 확인하세요.');return}
  if(sets[index()].dynamic&&Web.detect()?.fingerprint!==sets[index()].fingerprint){log('계산한 SBC와 현재 화면이 다릅니다. '+sets[index()].name+' 화면을 다시 열어 주세요.');return}
  if(Web.detect()?.score||Solver.reserves(pool(),opts())(plan.s)){invalidate();log('점수형 화면 또는 등급별 5장 보호 · 배치 중지');return}
  if(plan.s.some(q=>q.totw)&&!$('totw').checked){invalidate();log('TOTW 보호 중');return}
  if(ask31((plan.s.some(q=>q.totw)?'이주의 팀 포함 · ':'')+sets[index()].name+'에서 기존 카드를 유지하고 빈칸만 채울까요? 자동 조작은 제재 위험이 있습니다. 제출하지 않습니다.'))task(async()=>{log('기존 카드 확인 중…');log(await Web.place(index(),plan,log))})}
 if(!live){for(let id of ['demo','scan','list','open','clear','place','hide','quotes','active','bio','totw'])$(id).hidden=true;$('warning').textContent='오프라인 연습판 · 웹앱 연동은 extension 폴더를 Chrome에 등록하세요.'}
-if(saved.delta||saved.dirty==='SBC 수량 확인'){saved.dirty='이전 버전 미확정 변동 확인 필요'}
-loadFields();display();search();log(demo?'연습 모드 · 웹앱 조작 없음':'조합 찾기를 누르면 필요한 경우 클럽을 자동 갱신합니다.')
+loadFields();display();search();log(demo?'연습 모드 · 웹앱 조작 없음':'저장된 선수가 0장일 때만 자동 수집합니다. 필요할 때 전체 갱신을 누르세요.')
 
 // Navigation history is independent of inventory refreshes.
 const shelf=(live?(await chrome.storage.local.get('routes25')).routes25:null)||[]
@@ -853,7 +903,7 @@ function batch30(jobs,daily=false,login=false){
   const run=async lock=>{
    if(!lock)throw Error('다른 탭에서 이미 반복 중입니다.')
    guard()
-   const current=(await chrome.storage.local.get('studio')).studio||{}
+   const current=await readStudio()
    const canonical=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x)
    if(canonical(current)!==canonical(saved)){
     saved=current;invalidate();search();loadFields()
@@ -873,7 +923,7 @@ function batch30(jobs,daily=false,login=false){
      if(left===null)throw Error('반복 가능 횟수 확인 불가')
      if(daily)Repeat30.quota(name,left,3)
      // Re-check visible availability after any navigation for a club scan.
-     if(await ensureFresh(liveIndex)){
+     if(await ensureInventory(liveIndex)){
       guard()
       left=await Web.list30(name)
      }
@@ -891,10 +941,9 @@ function batch30(jobs,daily=false,login=false){
      recognize(true)
      if(index()!==liveIndex||sets[liveIndex]?.fingerprint!==d.fingerprint)throw Error('대상 재확인 실패')
      if(Web.capture(liveIndex).some(Boolean))throw Error('기존 배치 보호 · 빈 스쿼드에서 시작하세요.')
-     if(d.rules.some(r=>r.kind==='rare'&&r.op!=='max'&&r.v>0)&&!pool().some(q=>q.rare)){
-      const updated=await Web.filteredRarity('rare',saved.pool,log)
+     if(d.rules.some(r=>r.kind==='rare'&&r.op!=='max'&&r.v>0)&&needsRarity('rare',d,settings)){
+      await checkRarity('rare')
       validate()
-      saved.pool=updated;await save()
       if(await Web.list30(name)!==left)throw Error('횟수 변경')
       const reopened=await Web.enter30(name,left)
       Repeat30.checkMission(reopened,name,d.fingerprint)

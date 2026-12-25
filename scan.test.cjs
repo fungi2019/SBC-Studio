@@ -5,8 +5,9 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm')
 const page=(start,n=20)=>Array.from({length:n},(_,i)=>start+i)
 
-function fixture(total,pages,{interrupt,delayNext=0}={}){
+function fixture(total,pages,{interrupt,delayNext=0,filtered}={}){
  let now=0,shown=0,index=0,screen='Home',club='TEST'
+ let choosing=false,rarity='',showFiltered=false
  const clicks=[],reports=[]
  const element=(innerText,children={},click)=>({
   innerText,classList:{contains:()=>false},getClientRects:()=>[1],closest:()=>null,
@@ -20,6 +21,11 @@ function fixture(total,pages,{interrupt,delayNext=0}={}){
    '.position,.otherPositions':[element('ST')],'.player.item':[{className:'player item common'}]})
  }
  const rows=pages.map(p=>p.map(card))
+ const specials=(filtered||[]).map(id=>{
+  const row=card(id)
+  row.querySelector('.player.item').className='player item special'
+  return row
+ })
  function show(i){index=i;shown=now;screen='My Club Players'}
  function advance(){
   if(interrupt==='stuck')return
@@ -28,7 +34,7 @@ function fixture(total,pages,{interrupt,delayNext=0}={}){
   show(index+1)
  }
  const document={
-  body:{get innerText(){return 'Est. Jan 2020\n'+club+'\nPlayers\n'+(total===null?'':total+' Items')}},
+  body:{get innerText(){return 'Est. Jan 2020\n'+club+'\nPlayers\n'+(total===null?'':total+' Items')+(showFiltered&&!specials.length?'\nNo results found':'')}},
   querySelectorAll(s){
    if(s==='h1.title')return [element(screen)]
    if(s==='button.ut-tab-bar-item')return ['Club','Squads'].map(label=>element(label,{},()=>screen=label))
@@ -36,13 +42,16 @@ function fixture(total,pages,{interrupt,delayNext=0}={}){
    if(s==='.ut-squad-slot-view')return [card(1)]
    if(screen==='Squads')return [element('Active Squad')]
    if(screen==='Club')return [element('Players',{},()=>show(0))]
-   if(screen==='Club Search')return [element('Reset'),element('Rating High to Low'),element('Search',{},()=>show(0))]
+   if(screen==='Club Search'){
+    if(s==='li')return choosing?[element('Team of the Week',{},()=>{choosing=false;rarity='Team of the Week'})]:[]
+    return [element('Reset',{},()=>rarity=''),element('Rating High to Low'),element(rarity||'Rarity',{},()=>choosing=true),element('Search',{},()=>{showFiltered=!!rarity;show(0)})]
+   }
    if(screen!=='My Club Players')return []
-   if(s==='li.listFUTItem'||s==='.paginated li.listFUTItem')return rows[index]
+   if(s==='li.listFUTItem'||s==='.paginated li.listFUTItem')return showFiltered?specials:rows[index]
    if(s!=='button')return []
    const buttons=[element('Search',{},()=>screen='Club Search')]
    if(index>0)buttons.push(element('Previous',{},()=>show(index-1)))
-   if(index+1<pages.length&&now-shown>=delayNext)buttons.push(element('Next',{},advance))
+   if(!showFiltered&&index+1<pages.length&&now-shown>=delayNext)buttons.push(element('Next',{},advance))
    return buttons
   }
  }
@@ -57,6 +66,16 @@ function fixture(total,pages,{interrupt,delayNext=0}={}){
  return {Web,clicks,reports,scan}
 }
 
+test('TOTW filter checks only matching pages, keeps roster identities and distinguishes zero results',async()=>{
+ for(const filtered of [[1,99],[]]){
+  const {Web,clicks}=fixture(400,[page(1),page(21)],{filtered})
+  const pool=[1,2,3].map(id=>({a:'P'+id,r:76,c:String(id),n:'1',l:'1',special:id<3,pos:['ST']}))
+  const matched=await Web.filteredRarity('totw',pool,()=>{})
+  assert.deepEqual(clicks,['Club','Players','Search','Reset','Rarity','Team of the Week','Search'])
+  assert.deepEqual(matched.map(Web.cardKey),pool.map(Web.cardKey))
+  assert.deepEqual(matched.map(q=>q.totw),[!!filtered.length,false,false])
+ }
+})
 test('club count is advisory even when it equals an intermediate page or is missing',async()=>{
  for(const count of [23,24,800,20,18,0,null]){
   const {scan,Web,clicks}=fixture(count,[page(1),page(21,3)])

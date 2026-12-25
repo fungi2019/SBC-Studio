@@ -492,20 +492,28 @@ async function filteredRarity(kind,pool,log){
  await until(()=>title()==='My Club Players','검색 결과 확인 실패')
  await sleep(1100)
  const keys=new Set(),seen=new Set()
- let prev=''
+ let prev='',emptyHits=0
  for(let j=1;j<=100;j++){
   const a=await until(()=>{
-   const data=clubRows().map(card).filter(Boolean)
+   if(title()!=='My Club Players')throw Error('선수 목록 화면이 닫혔습니다')
+   const rows=clubRows()
+   if(j===1&&!rows.length&&!next()&&/^(?:no results found|no items found|no players found|no results matching.*)[.!]?$/im.test(document.body.innerText)){
+    return ++emptyHits>=5?[]:false
+   }
+   emptyHits=0
+   const data=rows.map(card).filter(Boolean)
    if(!data.length||signature(data)===prev)return false
    if(kind==='totw'&&data.some(q=>!q.special))return false
    return data
   },label+' 결과가 없거나 확인하지 못했습니다.')
+  if(!a.length)break
   prev=signature(a)
   if(seen.has(prev))throw Error('희귀도 검색 화면 반복')
   seen.add(prev)
   for(const q of a)if(!q.loan&&!q.evo&&!q.incomplete)keys.add(cardKey(q))
   log(label+' 확인 '+keys.size+'장')
   if(!next())break
+  if(j===100)throw Error('화면 이동 한도 초과')
   await tap(next());await sleep(550)
  }
  return pool.map(q=>({...q,[kind]:keys.has(cardKey(q))&&(kind!=='totw'||q.special)}))
@@ -813,17 +821,18 @@ function transferRows(label){
  if(!incoming&&!outgoing)return null
  const holding=/^(?:unassigned|new items|keep items|pack results|transfer targets|transfer list|items won|won items)/i.test(screen)
  if(outgoing&&holding)return {ignore:true}
- if(!(incoming&&holding||outgoing&&screen==='My Club Players'))return {unknown:true}
+ const kind=incoming?'add':'remove',unknown={kind,unknown:true}
+ if(!(incoming&&holding||outgoing&&screen==='My Club Players'))return unknown
  const all=/\ball\b|\bitems\b|\bremaining\b/i.test(label)
  const items=list('li.listFUTItem')
  const marker=all&&incoming?list('h1,h2,h3,h4,span,div,p').find(e=>/^(?:untradeable duplicates|duplicates|duplicate items)$/i.test(clean(e.innerText))):null
  const rows=all?items.filter(e=>!marker||!!(e.compareDocumentPosition(marker)&4)):items.filter(e=>e.classList.contains('selected'))
- if(!rows.length||(!all&&rows.length!==1))return {unknown:true}
+ if(!rows.length||(!all&&rows.length!==1))return unknown
  const players=rows.filter(e=>e.querySelector('.player.item'))
- if(!players.length)return rows.every(e=>e.querySelector('.consumable,.manager'))?{ignore:true}:{unknown:true}
+ if(!players.length)return rows.every(e=>e.querySelector('.consumable,.manager'))?{ignore:true}:unknown
  const cards=players.map(card)
- if(cards.some(q=>!q||q.evo||q.loan||q.incomplete))return {unknown:true}
- return {kind:incoming?'add':'remove',cards,screen}
+ if(cards.some(q=>!q||q.evo||q.loan||q.incomplete))return unknown
+ return {kind,cards,screen}
 }
 async function countOnly(club){
  guard()
