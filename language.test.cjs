@@ -5,11 +5,12 @@ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path')
 const src=name=>fs.readFileSync(path.join(__dirname,name),'utf8')
 const language=globals=>vm.runInNewContext(src('runtime-en.js')+'\n'+src('language.js')+'\nStudioLanguage',globals)
 const {english,preferred}=language({})
-test('Korean default and saved choice',()=>{
- assert.equal(preferred(null,'ko-KR'),'ko')
- assert.equal(preferred(undefined,'fr-FR'),'en')
- assert.equal(preferred('ko','en-GB'),'ko')
- assert.equal(preferred('en','ko-KR'),'en')
+test('English default, invalid preference and saved choice',()=>{
+ assert.equal(preferred(null),'en')
+ assert.equal(preferred('invalid'),'en')
+ assert.equal(preferred(undefined),'en')
+ assert.equal(preferred('ko'),'ko')
+ assert.equal(preferred('en'),'en')
 })
 test('visible panel labels, hints and aria descriptions have English equivalents',()=>{
  const html=src('ui.js').split('</style>')[1].split('</main>')[0]
@@ -30,6 +31,10 @@ test('English confirmation preserves count, protection, trade status and risk',(
 })
 test('dynamic progress and failure messages preserve card numbers',()=>{
  const cases=['고유 카드 510 / 759장 · 26쪽 신규 20장 · 누적 부족 10장',
+ '고유 카드 510장 · 26쪽 신규 20장 · 누적 부족 10장',
+ '수집 결과 · 웹앱 표시 759장 · 수집 749장 · 미확인 카드 제외 · 추가 23장 · 제외 2장 · 수동 수집',
+ '수집 결과 · 웹앱 수량 미표시 · 수집 1장 · 미확인 카드 제외',
+ '카드 이름과 OVR 확인 대기 중 · 20장 유지',
  'SBC 제출 · 제외 7장 · 현재 731장','Nelson 75 · 이름 검색',
  'Winter Wildcards Crafting Upgrade · 4/4회 · 제출 완료',
  '브론즈 · 잔여 0회 · 이미 완료 또는 잠김','실버 · 1/3회 · 선수 1장 배치',
@@ -53,6 +58,11 @@ test('switch both ways without altering form values, translated status updates, 
  class MutationObserver{constructor(callback){onChange=callback}observe(){}}
  const api=language({MutationObserver,navigator:{language:'ko-KR'},chrome:{storage:{local:{get:async()=>settings,set:async v=>Object.assign(settings,v)}}}})
  const session=await api.attach(root,true)
+ assert.equal(field.value,'en')
+ assert.equal(btn.data,'Repeat and submit this SBC')
+ assert.equal(settings['studio.language'],undefined)
+ field.value='ko';await field.onchange()
+ assert.equal(settings['studio.language'],'ko')
  assert.equal(btn.data,'열린 SBC 반복 제출')
  field.value='en';await field.onchange()
  assert.equal(btn.data,'Repeat and submit this SBC')
@@ -68,6 +78,24 @@ test('switch both ways without altering form values, translated status updates, 
  assert.equal(n.value,'4')
  assert.equal(protectedNames.value,'김민재, Nelson')
  assert.deepEqual(settings.studio,{pool:[1,2]})
+})
+test('first launch in any browser and subsequent launch after an explicit choice',async()=>{
+ for(const browser of ['ko-KR','en-US','fr-FR']){
+  const store={}
+  const api=language({navigator:{language:browser},chrome:{storage:{local:{get:async()=>store,set:async v=>Object.assign(store,v)}}}})
+  async function launch(){
+   const field={},main={},label={nodeType:3,data:'조합 찾기'}
+   await api.attach({getElementById:id=>id==='language31'?field:main,childNodes:[label]},true)
+   return {field,lang:main.lang,text:label.data}
+  }
+  const first=await launch()
+  assert.equal(first.lang,'en');assert.equal(first.text,'Find squad')
+  first.field.value='ko';await first.field.onchange()
+  const second=await launch()
+  assert.equal(second.lang,'ko');assert.equal(second.text,'조합 찾기')
+  second.field.value='en';await second.field.onchange()
+  assert.equal((await launch()).lang,'en')
+ }
 })
 test('manifest permission scope and source order',()=>{
  const m=JSON.parse(src('manifest.json'))

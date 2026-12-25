@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RRB · SBC Studio",
-  "version": "0.3.1",
+  "version": "0.3.3",
   "description": "SBC Studio for the English FC Web App. Local inventory, planning and optional automatic submissions. 한국어 / English.",
   "permissions": [
     "storage"

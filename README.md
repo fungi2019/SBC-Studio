@@ -1,4 +1,4 @@
-# SBC Studio 0.3.1
+# SBC Studio 0.3.3
 
 [한국어 안내](README.ko.md) · [Changes](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
 
@@ -38,7 +38,7 @@ Clearing the club list leaves settings and the separate candidate database intac
 
 1. Download **Source code (zip)** for the tag you reviewed. Extract the archive.
 2. Open Chrome’s Extensions page, enable Developer mode, select **Load unpacked** and choose the folder containing `manifest.json`.
-3. Open or refresh the English Web App. Use the language menu beside **SBC Studio**. The first launch follows your browser language, defaulting to English outside Korean locales.
+3. Open or refresh the English Web App. Use the language menu beside **SBC Studio**. The panel starts in English on every new installation. Your language selection is remembered across sessions.
 4. Review max OVR, tradeability, protected names and active squad protection. Check a proposed squad before deciding whether to submit.
 
 For an update, back up your current folder, keep any custom CSV separately, replace files in the original folder, reload the extension and refresh the Web App. Avoid loading two copies. Recheck settings after updates.
@@ -48,12 +48,13 @@ For an update, back up your current folder, keep any custom CSV separately, repl
 - Only English EA labels are recognized. The solver estimates chemistry and ratings. A failed search can miss a valid squad.
 - Batch runs start with an empty squad and require one repeatable challenge. They keep five eligible common cards per tier and exclude loans, Evolutions, active and special cards. Check the list after club or active squad changes.
 - Stop interrupts future steps. A submitted squad cannot be restored. If the receipt is uncertain, the app holds those cards and stops. Verify the actual outcome before resolving the pending entry.
-- The EA club count can lag after submission. Refresh the Web App and check again if a scan stops on a mismatch. A full comparison is normally due after 20 changes or 24 hours.
+- The Web App player count can lag. A scan follows the player list to the last page and saves the cards it found even if the count differs. Only verified cards can enter squads. Missing cards are never filled in from the old list. A full refresh is normally due after 20 changes or 24 hours.
+- If the scan stops early, the previous list stays saved. Resume on the same club’s player list or restart the scan. If a submission is still pending, check the result before confirming or cancelling the hold.
 - Daily login runs require the Home screen. They do not run on a timer or start when a reset occurs in an already open tab.
 
 ## Test and report
 
-With Node.js 24, run `node --test test.cjs language.test.cjs` in this folder. The tests simulate EA screens and card changes without connecting to your account. No npm install is needed. See [Changes](CHANGELOG.md) for the scope of live testing.
+With Node.js 24, run `node --test test.cjs language.test.cjs scan.test.cjs` in this folder. The tests simulate EA screens and card changes without connecting to your account. No npm install is needed. See [Changes](CHANGELOG.md) for the scope of live testing.
 
 For a bug report, include the extension version, Chrome version, UI language, SBC name, expected and actual results, and a redacted error message. If a submission is uncertain, do not repeat it just to reproduce a bug.
 

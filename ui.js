@@ -2,7 +2,6 @@
 ;(async()=>{
 const live=location.protocol==='https:', {sets,seeds,groups}=SBCData,host=document.createElement('div')
 if(live)host.style.cssText='position:fixed;right:12px;top:12px;z-index:2147483646;max-width:calc(100vw - 24px);'
-document.body.append(host)
 const root=host.attachShadow({mode:'closed'}),$=id=>root.getElementById(id)
 root.innerHTML=`<style>
 :host{all:initial;color-scheme:dark}*{box-sizing:border-box}
@@ -32,7 +31,7 @@ main{max-height:calc(100vh - 90px)}#main{width:min(440px,calc(100vw - 24px));ove
 @media(max-width:412px){header,.flex{flex-wrap:wrap}#times30{flex-basis:65%!important}}
 </style>
 <button id="abort30" hidden style="width:100%;display:block;background:#803436;border:1px solid #ffb0ac;color:white;font-weight:bold;margin-bottom:5px">반복 중지</button><button id="halt13" hidden style="display:block;width:100%;min-width:148px;background:#803436;color:white;border:1px solid #ffb0ac;padding:10px;font-weight:bold;margin-bottom:5px">클럽 수집 중지</button><button id="chip" hidden>SBC Studio</button><main id="main">
-<header><div><b>RRB &nbsp; / &nbsp; FC 27 &nbsp; · &nbsp; 0.3.1</b><h1>SBC Studio</h1></div><div class="flex"><select aria-label="Language / 언어" id="language31"><option value="ko">한국어</option><option value="en">English</option></select><button id="hide">접기</button></div></header><small id="langNote31">EA 웹앱 언어는 영어로 설정하세요.</small>
+<header><div><b>RRB &nbsp; / &nbsp; FC 27 &nbsp; · &nbsp; 0.3.3</b><h1>SBC Studio</h1></div><div class="flex"><select aria-label="Language / 언어" id="language31"><option value="en">English</option><option value="ko">한국어</option></select><button id="hide">접기</button></div></header><small id="langNote31">EA 웹앱 언어는 영어로 설정하세요.</small>
 <div class="grid"><div>
 <section><div class="flex"><h2 id="count"></h2><button id="scan">클럽 수집</button></div>
 <div id="progress" role="status" style="color:#83f1cb;font-size:13px;margin:5px 0"></div><button class="wide" id="resume" hidden>이어서 수집</button><small id="age"></small><label><input id="active" type="checkbox" checked> 수집 시 활성 스쿼드 보호</label><label><input type="checkbox" id="always"> 매번 조합 찾기 전 클럽 전체 갱신</label><small id="syncStatus"></small><div id="pending12"></div><details id="history12" hidden><summary>최근 카드 이동</summary><small id="historyRows12" style="white-space:pre-line"></small></details>
@@ -95,6 +94,8 @@ main{max-height:calc(100vh - 90px)}#main{width:min(440px,calc(100vw - 24px));ove
 <p>팀 평점 하한은 산술평균으로 검사합니다. 상한이 있으면 안전하게 각 카드도 해당 수치 이하로 제한합니다. 조직력은 일반 카드 기준 추정치입니다. 탐색 실패는 불가능하다는 증명이 아닙니다. 확인된 제출은 즉시 차감합니다. EA 총수 차이만으로 명단을 바꾸지 않습니다. 결과 미확정 카드는 조합에서 보류합니다. 보류 내역을 펼쳐 실제 결과를 확인하세요. 20회 변동 또는 24시간 후 다음 계산 때 전체 대조합니다. 구매한 선수는 클럽으로 보내고 거래 가능 카드도 허용하세요.</p></details>
 </div></div></main>`
 const language31=await StudioLanguage.attach(root,live)
+// Attach only after localization to avoid a flash of the Korean template.
+document.body.append(host)
 const ask31=message=>confirm(language31.translate(message))
 let saved=live?(await chrome.storage.local.get('studio')).studio||{}:{},demo=!live,plan=null,busy=false,stop=false
 const save=()=>live?chrome.storage.local.set({studio:saved}):null,log=s=>{$('note').textContent=s;if(scanning)$('progress').textContent=s};let scanning=false
@@ -294,6 +295,8 @@ function settle12(m,ok,expected=false){
   if(items.size!==saved.pool.length||new Set(m.keys).size!==m.keys.length||m.cards.some((q,i)=>Web.cardKey(q)!==m.keys[i])){dirty('카드 식별 충돌');return}
   const add=m.kind==='add'
   for(const [i,k] of m.keys.entries()){
+   // Manual confirmation after a scan may include cards already absent.
+   if(m.rescanned&&m.kind==='sbc'&&!items.has(k))continue
    if(items.has(k)===add){dirty('중복 이동 기록 확인 필요');return}
    if(add)items.set(k,m.cards[i]);else items.delete(k)
   }
@@ -449,7 +452,8 @@ async function refreshClub(resume=false,reason='수동 수집'){
   const a=await Web.scan(msg=>{if(msg.startsWith('수집 결과'))detail=msg;log(msg)},$('active').checked,resume,history,r=>{report=r},saved.club===Web.clubName()?old:[])
   if(stop)throw Error('갱신 중지')
   const club=Web.clubName()
-  if(club&&club===saved.club){
+  if(!club||report?.club!==club)throw Error('클럽 변경 감지')
+  if(club===saved.club){
    const metadata=new Map(old.filter(q=>q.bioLabel||q.rare||q.totw).map(q=>[Web.cardKey(q),q]))
    for(const q of a){
     const v=metadata.get(Web.cardKey(q))
@@ -459,8 +463,10 @@ async function refreshClub(resume=false,reason='수동 수집'){
   const before=new Set(old.map(Web.cardKey)),after=new Set(a.map(Web.cardKey))
   const added=a.filter(q=>!before.has(Web.cardKey(q))).length
   const removed=old.filter(q=>!after.has(Web.cardKey(q))).length
-  const change='클럽 '+a.length+'장 · 추가 '+added+'장 · 제외 '+removed+'장 · '+reason+(detail?' · '+detail:'')
-  const next={...saved,moves12:[],log12:saved.club===club?saved.log12:[],scanHistory:report&&club===report.club?[...history,report].slice(-5):[],recentSubmit:null,club,pool:a,dirty:'',change,auditedAt:Date.now(),changes:0,inventoryVersion:4,hasActiveScan:$('active').checked,date:new Date().toLocaleString(language31.locale())}
+  const change=detail+' · 추가 '+added+'장 · 제외 '+removed+'장 · '+reason
+  // Seeing a card (or missing it) cannot confirm a pending SBC submission.
+  const moves12=pending12().filter(m=>m.club===club&&m.kind==='sbc'&&m.keys.length).map(m=>({...m,rescanned:true}))
+  const next={...saved,moves12,log12:saved.club===club?saved.log12:[],scanHistory:[...history,report].slice(-5),recentSubmit:null,club,pool:a,dirty:'',change,auditedAt:Date.now(),changes:0,inventoryVersion:4,hasActiveScan:$('active').checked,date:new Date().toLocaleString(language31.locale())}
   await chrome.storage.local.set({studio:next})
   saved=next;transfers12=[];revision++
   if(typeof learn27==='function')await learn27(a).catch(e=>$('db27').textContent=e.message)
@@ -471,6 +477,7 @@ async function refreshClub(resume=false,reason='수동 수집'){
    $('progress').textContent=message
    throw Error(message)
   }
+  log(e.message)
   throw e
  }finally{$('halt13').hidden=true;syncing=false;scanning=false}
 }

@@ -92,7 +92,6 @@ function merge(cp,data){
    old.u &&= q.u
   }
  }
- if(cp.cards.size>cp.total)throw Error('클럽 총수 초과 · 목록 변동을 확인하세요')
  return cp.cards.size-before
 }
 
@@ -108,10 +107,9 @@ function snapshotPage(){
  if(title()!=='My Club Players')return {reason:'선수 목록 화면이 닫혔습니다'}
  const rows=clubRows()
  if(!rows.length)return {reason:'카드 표시 대기 중'}
- const data=rows.map(readClubRow)
- const missing=data.findIndex(x=>!x)
- if(missing>=0)return {reason:(missing+1)+'번째 카드 이름 또는 OVR 누락'}
- return {data,sig:signature(data)}
+ const data=rows.map(readClubRow).filter(Boolean)
+ if(!data.length)return {reason:'카드 이름과 OVR 확인 대기 중'}
+ return {data,missing:rows.length-data.length,sig:signature(data)}
 }
 
 
@@ -128,8 +126,9 @@ async function readPage(cp,log,from,timing){
    const common=info.data.filter(q=>from.keys.has(cardKey(q))).length
    shifted=common>0
    if(info.sig!==from.sig)peak=Math.max(peak,common)
-   if(info.sig===from.sig)reason='화면 전환 대기'
-   if(tick>=60&&reason==='화면 전환 대기'&&info.sig===from.sig)throw new ScanDelay(reason)
+   // A disappearing row while the old page unloads is not a new page.
+   if(info.sig===from.sig||info.missing&&common===info.data.length)reason='화면 전환 대기'
+   if(tick>=60&&reason)throw new ScanDelay(reason)
   }
   if(!reason){
    const more=!!next()
@@ -137,15 +136,24 @@ async function readPage(cp,log,from,timing){
    if(first===null&&timing?.start!=null)first=Date.now()-timing.start
    if(order!==null&&order!==seq)changes++
    order=seq
-   const key=JSON.stringify([more,info.data])
+   const key=JSON.stringify([more,info.missing,info.data])
    stable=key===last?stable+1:0;last=key
-   const short=more&&info.data.length<20
+   const short=more&&info.data.length+info.missing<20
    const internal=new Set(info.data.map(cardKey)).size<info.data.length
-   if(stable>=(short?50:shifted?16:internal?9:info.data.some(q=>q.incomplete)||!more?10:timing?6:4)){
-    if(peak&&!shifted)cp.issues?.push((timing?.page??cp.page)+'쪽 일시 겹침 '+peak+'장')
+   // The navigation bar can load after the cards. Check both for the entire
+   // end-of-list grace period, including on resumes and after local repairs.
+   const endCheck=!!cp.stats&&!more
+   let wait=timing?6:4
+   if(internal)wait=9
+   if(!more||info.data.some(q=>q.incomplete))wait=10
+   if(shifted)wait=16
+   if(info.missing)wait=20
+   if(endCheck)wait=40
+   if(short)wait=50
+   if(stable>=wait){
     return {...info,keys:new Set(info.data.map(cardKey)),more,short,first,changes,peak,order}
    }
-   reason='카드 표시 안정화 중'
+   reason=endCheck?'다음 버튼 확인 중':'카드 표시 안정화 중'
   }else{stable=0;last=''}
   if(tick&&tick%15===0)log(reason+' · '+cp.cards.size+'장 유지')
   await sleep(200)
@@ -180,7 +188,7 @@ function checkContext(cp){
 async function move(cp,log,from,back=false){
  for(let attempt=0;attempt<3;attempt++){
   checkContext(cp)
-  const timing={page:cp.page+(back?-1:1)}
+  const timing={}
   const cur=snapshotPage()
   // A late response may have arrived after the previous timeout.
   if(!cur.reason&&cur.sig===from.sig){
@@ -206,15 +214,17 @@ async function move(cp,log,from,back=false){
   }
  }
 }
-const complete=cp=>[...cp.cards.values()].sort((a,b)=>a.r-b.r)
+// Independent of the Web App's cached count. Bound runaway navigation even
+// if a broken list keeps yielding new signatures.
+const maxScanPages=2000
 // Keep only per-page counters between scans. A slow response alone is not a gap.
-function learnedPages(history,club,total){
+function learnedPages(history,club){
  const stats=new Map()
  for(const run of history.slice(-5)){
   if(!club||run?.club!==club||!Array.isArray(run.pages))continue
   const seen=new Set()
   for(const x of run.pages){
-   if(!x||seen.has(x.p)||x.p<2||x.p>Math.ceil(total/20))continue
+   if(!x||seen.has(x.p)||x.p<2||x.p>maxScanPages)continue
    seen.add(x.p)
    const s=stats.get(x.p)||{p:x.p,hits:0,score:0}
    if(x.dup||x.changed||x.short){
@@ -238,28 +248,9 @@ function continuity(cp,view){
 }
 function compareVisit(cp,p,v){
  const prior=cp.orders.get(p),record=cp.stats.get(p)
+ if(record)record.missing=v.missing
  if(record&&prior&&prior!==v.order)record.changed=true
  cp.orders.set(p,v.order)
-}
-async function fillGaps(cp,log,view){
- const limit=Math.ceil(cp.total/20)+3
- const seen=new Set()
- for(let step=0;step<limit&&previous();step++){
-  if(seen.has(view.sig))break
-  seen.add(view.sig)
-  log('미확인 '+(cp.total-cp.cards.size)+'장 · 누락 구간 확인 중')
-  view=await move(cp,log,view,true)
-  compareVisit(cp,cp.page-step-1,view)
-  merge(cp,view.data)
-  if(cp.cards.size===cp.total)return complete(cp)
- }
- // Re-enter the suspect boundary from the other direction once.
- for(let step=0;step<2&&view.more;step++){
-  view=await move(cp,log,view)
-  merge(cp,view.data)
-  if(cp.cards.size===cp.total)return complete(cp)
- }
- throw Error('자동 복구 후 '+(cp.total-cp.cards.size)+'장 미확인')
 }
 // Prior cards guide navigation only. Only merge() can supply inventory.
 function direction13(cp,view,p){
@@ -284,9 +275,8 @@ function direction13(cp,view,p){
 async function collectPages(cp,log){
  let view=await readPage(cp,log),prior=null
  const visited=new Set()
- const limit=Math.ceil(cp.total/18)+12
- for(let step=0;step<limit;step++){
-  const p=cp.page,expected=Math.min(p*20,cp.total)
+ while(cp.page<=maxScanPages){
+  const p=cp.page,expected=(p-1)*20+(view.more?20:view.data.length+view.missing)
   const run=continuity(cp,view)
   const added=merge(cp,view.data)
   const overlap=view.data.length-added
@@ -295,16 +285,14 @@ async function collectPages(cp,log){
   Object.assign(record,guide)
   cp.stats.set(p,record)
   compareVisit(cp,p,view)
-  if(cp.cards.size===cp.total)return complete(cp)
   if(!added&&visited.has(view.sig))throw new ScanDelay('같은 화면 반복')
   visited.add(view.sig)
+  // Always reach the stable end. The displayed total can be stale in either
+  // direction, and cannot tell us whether to save, stop early or backtrack.
+  if(!view.more)break
   const predicted=cp.learned.has(p)&&!cp.checked.has(p)
   const suspect=view.short||overlap>0||prior&&prior.data.at(-1).r>view.data[0].r+1
-  if(suspect){
-   cp.issues.push(p+'쪽 중복 '+overlap+'장 · 연속 '+run+'장')
-   if(overlap)cp.overlaps++
-  }
-  log('고유 카드 '+cp.cards.size+' / '+cp.total+'장 · '+p+'쪽 신규 '+added+'장 · 누적 부족 '+record.deficit+'장')
+  log('고유 카드 '+cp.cards.size+'장 · '+p+'쪽 신규 '+added+'장 · 누적 부족 '+record.deficit+'장')
   // Treat the high-water mark as a recovery target, never as an inventory size.
   const deficit=Math.max(0,expected-cp.cards.size)
   const widened=deficit>cp.unresolved
@@ -312,7 +300,7 @@ async function collectPages(cp,log){
   const consider=localGap||widened||predicted||view.short||(!deficit&&suspect&&cp.misses<2)
   const skip=guide.forward&&!predicted||cp.budget<=0||p<=cp.skipUntil
   if(consider&&skip){
-   cp.deferred++
+   record.deferred=true
    log(p+'쪽 · 기존 명단 일치 '+guide.known+'장 · 앞 구간 미확인 후보 '+guide.nearby+'장 · 다음 쪽 우선')
   }
   if(previous()&&p>1&&!cp.checked.has(p)&&consider&&!skip){
@@ -332,7 +320,6 @@ async function collectPages(cp,log){
     compareVisit(cp,cp.page,view)
     merge(cp,view.data)
     record.recovered=cp.cards.size-before
-    if(cp.cards.size===cp.total)return complete(cp)
     // If the prior page is unchanged, the current page itself may be stale.
     if(!probed&&!recentShift&&!guide.nearby&&record.depth===1&&view.order===prior?.order&&cp.cards.size<expected){
      probed=true
@@ -341,7 +328,6 @@ async function collectPages(cp,log){
      compareVisit(cp,p,view)
      merge(cp,view.data)
      record.recovered=cp.cards.size-before
-     if(cp.cards.size===cp.total)return complete(cp)
      if(cp.cards.size>=expected)break
      record.depth=0
      continue
@@ -358,11 +344,9 @@ async function collectPages(cp,log){
     compareVisit(cp,cp.page,view)
     merge(cp,view.data)
     record.recovered=cp.cards.size-before
-    if(cp.cards.size===cp.total)return complete(cp)
    }
    record.remaining=Math.max(0,expected-cp.cards.size)
    if(record.recovered){
-    cp.repairs.push(p+'→'+record.furthest+'쪽 · '+record.recovered+'장 추가')
     cp.misses=0
    }else{
     if(suspect)cp.misses++
@@ -373,21 +357,15 @@ async function collectPages(cp,log){
   // Do not retrace an exhausted range on each normal page for the same gap.
   cp.unresolved=Math.max(0,expected-cp.cards.size)
   view.data.forEach((q,i)=>cp.positions.set(cardKey(q),(p-1)*20+i))
-  if(!view.more){
-   // The navigation bar can finish rendering after the last card.
-   log('다음 버튼 확인 중 · '+cp.cards.size+'장 유지')
-   for(let tick=0;tick<30&&!next();tick++){await sleep(200);checkContext(cp)}
-   if(!next()){
-    if(cp.total-cp.cards.size>=20&&cp.page<Math.ceil(cp.total/20))throw new ScanDelay('다음 버튼 대기')
-    cp.gap=cp.total-cp.cards.size
-    return fillGaps(cp,log,view)
-   }
-  }
+  if(!view.more)break
+  if(p===maxScanPages)throw Error('화면 이동 한도 초과')
   prior=view
   view=await move(cp,log,view)
   cp.page++
  }
- throw Error('화면 이동 한도 초과')
+ checkContext(cp)
+ if(view.more||next())throw new ScanDelay('다음 버튼 확인 중')
+ return [...cp.cards.values()].sort((a,b)=>a.r-b.r)
 }
 async function autoCollect(cp,log){
  let lastSize=-1,stalls=0
@@ -412,26 +390,22 @@ async function scan(log,protect=true,resume=false,history=[],report=()=>{},refer
   return finish(checkpoint,log,report)
  }
  checkpoint=null
+ const club=clubName()
+ if(!club)throw Error('로그인한 클럽을 확인할 수 없습니다.')
  const active=protect?await activeSquad(log):[]
  await menu('Club')
- const {total}=await until(()=>{
-  const total=clubTotal()
-  return exact('Players','h1,h2,h3')&&total!==null&&{total}
- },'클럽 총 카드 수 확인 실패')
- log('웹앱에서 확인한 클럽 수량 '+total+'장')
- if(!total){
-  await sleep(1000)
-  if(clubTotal()!==0)throw Error('클럽 수량 갱신 중')
-  return []
- }
- await press('Players','h1,h2,h3')
+ const players=await until(()=>exact('Players','h1,h2,h3'),'선수 목록 열기 실패')
+ if(clubName()!==club)throw Error('클럽 변경 감지')
+ const total=clubTotal()
+ if(total!==null)log('웹앱에서 확인한 클럽 수량 '+total+'장')
+ await tap(players)
  await until(()=>title()==='My Club Players'&&clubRows().length,'선수 목록 열기 실패')
  await sleep(340)
 
  await sortClub(false)
- const learned=learnedPages(history,clubName(),total)
+ const learned=learnedPages(history,club)
  const base=new Map(reference.filter(q=>!q.incomplete).map(q=>[cardKey(q),q.r]))
- checkpoint={base,budget:8,skipUntil:0,deferred:0,repairs:[],unresolved:0,learned,checked:new Set(),stats:new Map(),orders:new Map(),positions:new Map(),misses:0,overlaps:0,club:clubName(),protect,active,total,cards:new Map(),page:1,issues:[]}
+ checkpoint={base,budget:8,skipUntil:0,unresolved:0,learned,checked:new Set(),stats:new Map(),orders:new Map(),positions:new Map(),misses:0,club,protect,active,total,cards:new Map(),page:1}
  return finish(checkpoint,log,report)
 }
 async function finish(cp,log,report){
@@ -439,9 +413,14 @@ async function finish(cp,log,report){
  let pool
  try{pool=await autoCollect(cp,log)}
  catch(e){throw Error(e.message+' · '+cp.cards.size+'장 임시 유지 · 클럽 목록에서 이어서 수집 가능')}
- if(pool.length!==cp.total)throw Error('클럽 총수 불일치 · 저장 중지')
- report({club:cp.club,pages:[...cp.stats.values()]})
- log('수집 결과 · '+'OVR 높은 순 · 중복 발생 '+cp.overlaps+'쪽'+' · '+(cp.issues?.slice(0,3).join(', ')||'겹침 없음')+(cp.repairs.length?' · 현장 복구 '+cp.repairs.slice(-3).join(', '):'')+' · 다음 쪽 우선 '+cp.deferred+'회 · 끝에서 보완 '+(cp.gap||0)+'장 · 학습 구간 '+([...cp.learned].join(', ')||'없음'))
+ checkContext(cp)
+ const pages=[...cp.stats.values()]
+ const incomplete=pool.filter(q=>q.incomplete).length
+ const missing=pages.reduce((n,x)=>n+x.missing,0)
+ report({club:cp.club,pages,total:cp.total,count:pool.length,missing,incomplete})
+ const shown=cp.total===null?'웹앱 수량 미표시':'웹앱 표시 '+cp.total+'장'
+ const note=cp.total!==pool.length||missing||incomplete?' · 미확인 카드 제외':''
+ log('수집 결과 · '+shown+' · 수집 '+pool.length+'장'+note)
  checkpoint=null
  return pool.map(q=>({...q,active:active.some(v=>v.r===q.r&&(!v.c||q.c===v.c)&&(!v.n||q.n===v.n)&&(!v.l||q.l===v.l))}))
 }

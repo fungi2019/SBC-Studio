@@ -3,7 +3,7 @@
 // must retain their original strings for matching, retries and reconciliation.
 const StudioLanguage=(()=>{
  const key='studio.language'
- const preferred=(stored,browser)=>['en','ko'].includes(stored)?stored:/^ko(?:-|$)/i.test(browser||'')?'ko':'en'
+ const preferred=stored=>stored==='ko'?'ko':'en'
  function english(text){
   if(!/[가-힣]/.test(text))return text
   const source=text.trim().replace(/\s*\u00a0\s*/g,' ')
@@ -14,8 +14,7 @@ const StudioLanguage=(()=>{
   const field=root.getElementById('language31')
   let stored
   if(live)try{stored=(await chrome.storage.local.get(key))[key]}catch{}
-  const browser=typeof navigator!=='undefined'?navigator.language:'en'
-  let lang=preferred(stored,browser)
+  let lang=preferred(stored)
   const translate=text=>lang==='en'?english(String(text)):String(text)
   // Weak references preserve original labels when switching back without
   // rebuilding the form or touching actions, card inputs and selection.
@@ -52,7 +51,7 @@ const StudioLanguage=(()=>{
    render(root)
   }
   field.onchange=async()=>{
-   lang=preferred(field.value,browser)
+   lang=preferred(field.value)
    refresh()
    if(live)try{await chrome.storage.local.set({[key]:lang})}
    catch{root.getElementById('note').textContent='언어 설정을 저장하지 못했습니다.'}

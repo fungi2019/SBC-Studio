@@ -60,10 +60,59 @@ async function studio(o={}){
  }
  const login=async()=>{for(let i=0;i<6;i++){api.tick25();await pause(1)}await wait()}
  const manual=async(until=false)=>{field('times30').value=until?'until':'count';field('run30').onclick();await wait()}
- return {store,calls,exchanges,field,api,login,manual,info:()=>field('info30').textContent}
+ return {store,calls,exchanges,field,api,Web,login,manual,info:()=>field('info30').textContent}
 }
+test('completed count mismatch replaces the old inventory and enables Find squad and repeat without rescanning',async()=>{
+ const {store,Web,field,manual,exchanges}=await studio({manual:true})
+ const cards=store.studio.pool.filter(q=>q.r===76).slice(0,19).map(q=>({...q,a:'New '+q.a}))
+ let scans=0
+ Web.scan=async(log,protect,resume,history,report)=>{
+  scans++
+  report({club:'TEST',pages:[],count:19,total:30,missing:1,incomplete:0})
+  log('수집 결과 · 웹앱 표시 30장 · 수집 19장 · 미확인 카드 제외')
+  return cards
+ }
+ await field('scan').onclick()
+ assert.deepEqual(store.studio.pool,cards)
+ assert.equal(store.studio.dirty,'')
+ assert.match(field('progress').textContent,/30장 · 수집 19장/)
+ field('pick').selectedOptions=[{disabled:false}]
+ field('market').checked=false
+ await field('solve').onclick()
+ assert.equal(field('plan').options.length,7,field('note').textContent)
+ assert.equal(field('place').disabled,false)
+ await manual()
+ assert.equal(scans,1)
+ assert.equal(exchanges.length,2)
+ assert.equal(store.studio.pool.length,5)
+ assert.ok(exchanges.flatMap(x=>x.slice(1)).every(a=>a.startsWith('New ')))
+})
+test('scan failure retains the previous inventory and shows the cause in the scan panel',async()=>{
+ const {store,Web,field}=await studio()
+ const before=structuredClone(store.studio.pool)
+ Web.scan=async log=>{log('다음 버튼 확인 중');throw Error('같은 화면 반복')}
+ await field('scan').onclick()
+ assert.deepEqual(store.studio.pool,before)
+ assert.ok(store.studio.dirty)
+ assert.equal(field('progress').textContent,'같은 화면 반복')
+})
+test('a completed scan does not retry a submission with an unknown outcome',async()=>{
+ const {store,Web,field,manual,exchanges}=await studio({manual:true,fail:true})
+ await manual()
+ assert.equal(exchanges.length,1)
+ Web.scan=async(log,protect,resume,history,report)=>{
+  const cards=store.studio.pool.filter(q=>q.a!==exchanges[0][1])
+  report({club:'TEST',pages:[],count:cards.length,total:cards.length+1})
+  log('수집 결과')
+  return cards
+ }
+ await field('scan').onclick()
+ assert.equal(store.studio.moves12.length,1)
+ await manual()
+ assert.equal(exchanges.length,1)
+})
 test('manifest scripts load, exact Repeatable label and fail-closed limits',()=>{
- assert.equal(data.version,'0.3.1')
+ assert.equal(data.version,'0.3.3')
  assert.deepEqual(R.daily,['Daily Bronze Upgrade','Daily Silver Upgrade'])
  assert.equal(R.remaining('Repeatable: 0',true),0)
  assert.equal(R.remaining('Repeatable: 2'),2)
