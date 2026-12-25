@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "RRB · SBC Studio",
+  "version": "0.3.1",
+  "description": "SBC Studio for the English FC Web App. Local inventory, planning and optional automatic submissions. 한국어 / English.",
+  "permissions": [
+    "storage"
+  ],
+  "action": {
+    "default_title": "SBC Studio · Open / Close · 열기 / 닫기"
+  },
+  "background": {
+    "service_worker": "toggle.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.ea.com/ea-sports-fc/ultimate-team/web-app/*"
+      ],
+      "js": [
+        "data.js",
+        "market.js",
+        "solver.js",
+        "repeat.js",
+        "web.js",
+        "runtime-en.js",
+        "language.js",
+        "ui.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
