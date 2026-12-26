@@ -31,6 +31,9 @@ test('English confirmation preserves count, protection, trade status and risk',(
 })
 test('dynamic progress and failure messages preserve card numbers',()=>{
  const cases=['고유 카드 510 / 759장 · 26쪽 신규 20장 · 누적 부족 10장',
+ '동명 구단 선택에서 해당 팀을 지정하세요.','팀 선택',
+ '남자팀 · Premier League (ENG 1) · ID 10','여자팀 · Liga Portugal Feminino (POR 1) · ID 131358',
+ '카드 기준 통과 / 등록 수 · Manchester City 3/11 · Newcastle Utd 4/6',
  '고유 카드 510장 · 26쪽 신규 20장 · 누적 부족 10장',
  '수집 결과 · 웹앱 표시 759장 · 수집 749장 · 미확인 카드 제외 · 추가 23장 · 제외 2장 · 수동 수집',
  '수집 결과 · 웹앱 수량 미표시 · 수집 1장 · 미확인 카드 제외',

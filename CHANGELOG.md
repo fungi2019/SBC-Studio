@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.6 · 2026-12-26
+
+- Added a team selector to the English and Korean panels when a club name maps to multiple IDs. The selector displays the side where known, league and club ID. The selected club and other clubs in the same requirement show their card counts.
+- Separate choices can resolve multiple clubs within one OR condition. A matching badge or explicit league takes priority. Changing a choice clears the previous plan. No new extension permissions or permanent preferences are required.
+- Checked the club IDs for Manchester City, Newcastle Utd, SL Benfica and Sporting CP in the live transfer market, SBC and club pickers. The two Marquee Matchups displayed text without badges. Tested the new build locally with both sets of requirements and simulated the selector and protection checks. No live placement, purchase or submission was used for this test.
+
 ## 0.3.5 · 2026-12-26
 
 - Added the 166 nationalities, 68 leagues and 839 team entries (including 69 national sides) visible in the English FC 27 Web App filters. Existing inventories can use the new rules immediately. Fixed the missing Scotland rule and the reversed IDs for Borussia Dortmund and RB Leipzig.

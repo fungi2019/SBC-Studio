@@ -17,6 +17,10 @@ button.primary:hover,#chip:hover{background:#b1ffe3}
 input[type=checkbox]{accent-color:#83f1cb;vertical-align:middle}input[type=number]{width:78px}label{display:block;margin:6px 0}select,textarea,.wide{width:100%}textarea{resize:vertical}select{margin:8px 0}.flex>*{flex:1}.flex>small{flex:2}
 #note{padding:11px;background:#0b1421;border-left:3px solid #83f1cb;white-space:pre-line;font-size:13px;margin:10px 0;overflow-wrap:anywhere}
 #rule{font-size:12px;color:#bccbdd;margin:3px 0 10px}
+#teams36{border:1px solid #386359;border-radius:10px;background:#11282c;padding:10px 12px;margin:10px 0}
+#teams36 small{display:block;line-height:1.5}#teams36 label{font-weight:600;margin:8px 0 0}
+#teams36 select{font-size:12px;margin:4px 0 0}#teams36 select:invalid{border-color:#efbe70}
+#teams36 .counts{color:#d0e8e5;margin-top:7px}
 .result{padding:6px 4px;border-bottom:1px solid #2b394c;font-size:13px}.result strong{flex:1}.result b{min-width:34px}.result button{padding:2px 7px;font-size:11px}.buy{color:#ffd38c}
 [hidden]{display:none!important}.grid{display:grid;grid-template-columns:1fr;gap:0 24px}
 ${live?'':'@media(min-width:760px){.grid{grid-template-columns:1fr 1fr}}'}
@@ -31,7 +35,7 @@ main{max-height:calc(100vh - 90px)}#main{width:min(440px,calc(100vw - 24px));ove
 @media(max-width:412px){header,.flex{flex-wrap:wrap}#times30{flex-basis:65%!important}}
 </style>
 <button id="abort30" hidden style="width:100%;display:block;background:#803436;border:1px solid #ffb0ac;color:white;font-weight:bold;margin-bottom:5px">반복 중지</button><button id="halt13" hidden style="display:block;width:100%;min-width:148px;background:#803436;color:white;border:1px solid #ffb0ac;padding:10px;font-weight:bold;margin-bottom:5px">클럽 수집 중지</button><button id="chip" hidden>SBC Studio</button><main id="main">
-<header><div><b>RRB &nbsp; / &nbsp; FC 27 &nbsp; · &nbsp; 0.3.5</b><h1>SBC Studio</h1></div><div class="flex"><select aria-label="Language / 언어" id="language31"><option value="en">English</option><option value="ko">한국어</option></select><button id="hide">접기</button></div></header><small id="langNote31">EA 웹앱 언어는 영어로 설정하세요.</small>
+<header><div><b>RRB &nbsp; / &nbsp; FC 27 &nbsp; · &nbsp; 0.3.6</b><h1>SBC Studio</h1></div><div class="flex"><select aria-label="Language / 언어" id="language31"><option value="en">English</option><option value="ko">한국어</option></select><button id="hide">접기</button></div></header><small id="langNote31">EA 웹앱 언어는 영어로 설정하세요.</small>
 <div class="grid"><div>
 <section><div class="flex"><h2 id="count"></h2><button id="scan">클럽 수집</button></div>
 <button class="wide" id="arrivals35" hidden>최근 입고 반영 · 첫 페이지만</button>
@@ -53,6 +57,9 @@ main{max-height:calc(100vh - 90px)}#main{width:min(440px,calc(100vw - 24px));ove
 <small id="order25"></small><button id="run25" class="wide">등록한 SBC 조합 보기</button>
 <small id="status25" role="status" style="display:block;color:#83f1cb"></small><div id="results25"></div></section>
 <section><b>01 &nbsp; 챌린지 선택</b><div class="flex" id="autoBox"><label><input type="checkbox" id="follow" checked> 열린 SBC 자동 인식</label><button id="detect">현재 화면 읽기</button></div><select id="pick"></select><div id="rule"></div>
+<div id="teams36" hidden><b>동명 구단 선택</b>
+<small>이 SBC에만 적용됩니다. 웹앱을 새로고침하면 초기화됩니다.</small>
+<div id="teamFields36"></div></div>
 <button id="open" class="wide">웹앱에서 선택한 SBC 열기</button></section>
 <section><div class="flex"><b>02 &nbsp; 카드 사용 기준</b><label>최대 OVR <input id="cap" type="number" min="45" max="99" value="83"></label></div>
 <p>조합 계산 시 사용 가능한 일반 브론즈·실버·골드를 각각 5장 이상 남깁니다. 5장 이하면 그 등급은 쓰지 않습니다.</p>
@@ -133,6 +140,50 @@ function dbStatus(){
 }
 const index=()=>Number($('pick').value),pool=()=>demo?seeds.flat():usable12()
 function invalidate(){plan=null;$('plan').replaceChildren();$('place').disabled=true}
+const needsClub=d=>d.clubChoices?.some(c=>!c.selected)
+const clubPrompt='동명 구단 선택에서 해당 팀을 지정하세요.'
+function displayClubs(d){
+ const wrap=$('teamFields36')
+ wrap.replaceChildren()
+ $('teams36').hidden=demo||!d.clubChoices?.length
+ if($('teams36').hidden)return
+ for(const c of d.clubChoices){
+  const label=document.createElement('label'),field=document.createElement('select')
+  label.textContent=c.label
+  field.required=true
+  field.disabled=busy
+  field.append(new Option('팀 선택',''))
+  for(const q of c.options){
+   const side=q.side==='men'?'남자팀':q.side==='women'?'여자팀':''
+   field.append(new Option([side,q.league,'ID '+q.id].filter(Boolean).join(' · '),q.id))
+  }
+  field.value=c.selected
+  field.onchange=()=>{
+   if(busy)return
+   invalidate()
+   try{
+    const changed=Web.chooseClub(d,c.key,field.value)
+    recognize(true)
+    if(!changed)log('SBC 조건 변경 · 다시 열어 주세요.')
+   }catch(e){display();log(e.message)}
+  }
+  label.append(field)
+  wrap.append(label)
+ }
+ if(d.errors.length||!hasInventory()||inventoryIssue())return
+ let options
+ try{options=opts()}catch{return}
+ const ok=Solver.eligible(d,options),cards=pool()
+ const ids=new Set(d.rules.filter(r=>r.kind==='ids'&&r.field==='c').flatMap(r=>r.values))
+ const summary=document.createElement('small')
+ summary.className='counts'
+ summary.textContent='카드 기준 통과 / 등록 수 · '+[...ids].map(c=>{
+  const all=cards.filter(q=>q.c===c)
+  const count=all.filter(q=>ok(q)&&(q.u||options.trade)).length
+  return (SBCDirectory.labels({c})[2]||c)+' '+count+'/'+all.length
+ }).join(' · ')
+ wrap.append(summary)
+}
 function display(){
  const pending=live&&!demo&&Web.pending()
  dbStatus();$('resume').hidden=!pending
@@ -164,9 +215,10 @@ function display(){
  $('open').hidden=!!d.dynamic
  $('bio').hidden=demo
  $('solve').textContent=d.score?'점수형 · 직접 진행':'조합 찾기'
- $('solve').disabled=busy||!!d.score
+ displayClubs(d)
+ $('solve').disabled=busy||!!d.score||!!needsClub(d)
  $('place').textContent='빈칸에 배치 / 이어서 배치'
- $('rule').textContent=d.dynamic?[d.rule,d.errors.length?'미지원 · '+d.errors.join(' / '):d.score?'점수 '+d.score:(d.ratingMax!=null?'개별 OVR도 '+d.ratingMax+' 이하로 제한 · ':'')+d.pos.length+'명 · '+(d.free?'포지션 자유':d.pos.join(' '))].join(' | '):d.rule+' · 조직력 '+d.chem+'+'+(d.rating?' · 평점 '+d.rating+'+':'')+(d.min===65?' · 실버 이상':'')
+ $('rule').textContent=d.dynamic?[d.rule,needsClub(d)?clubPrompt:d.errors.length?'미지원 · '+d.errors.join(' / '):d.score?'점수 '+d.score:(d.ratingMax!=null?'개별 OVR도 '+d.ratingMax+' 이하로 제한 · ':'')+d.pos.length+'명 · '+(d.free?'포지션 자유':d.pos.join(' '))].join(' | '):d.rule+' · 조직력 '+d.chem+'+'+(d.rating?' · 평점 '+d.rating+'+':'')+(d.min===65?' · 실버 이상':'')
  $('place').disabled=demo||busy||!plan||!!plan.buy
 }
 function row(q,pos,container){
@@ -234,7 +286,8 @@ function recognize(force=false){
  screenOption.textContent='현재 화면 · '+d.name
  $('pick').value=String(liveIndex)
  display()
- if(d.errors.length)log('자동 계산 불가 · '+d.errors.join(' / '))
+ if(needsClub(d))log(clubPrompt)
+ else if(d.errors.length)log('자동 계산 불가 · '+d.errors.join(' / '))
  else if(d.score)log('점수형 SBC는 EA에서 직접 진행하세요. 일반 카드만 사용하고 등급별 5장을 남겨 주세요.')
  else if(!same||!plan)log(d.name+' · '+d.pos.length+'명 인식 완료. 조합 찾기를 누르세요.')
 }
@@ -657,6 +710,7 @@ async function calculate25(route){
  if(mission.score||(!demo&&Web.detect()?.score))throw Error('점수형 SBC는 EA에서 직접 진행하세요.')
  let held=null
  if(mission.dynamic){
+  if(needsClub(mission))throw Error(clubPrompt)
   if(mission.errors.length)throw Error('미지원 조건 · '+mission.errors.join(' / '))
   if(!Web.ready(mission))throw Error(mission.name+' 편집 화면에서 다시 시도하세요.')
   held=Web.capture(i)
@@ -1109,6 +1163,7 @@ if(live){
   try{
    const d=Web.detect(),limit=$('times30').value==='until'?Infinity:Number($('n30').value)
    if(!d)throw Error('반복할 SBC의 편집 화면을 먼저 여세요.')
+   if(needsClub(d)){recognize(true);throw Error(clubPrompt)}
    Repeat30.checkMission(d,d.name)
    Repeat30.quota(d.name,1,limit)
    recognize(true)

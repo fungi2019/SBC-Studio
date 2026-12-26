@@ -7,7 +7,8 @@ const P=x=>Math.max(x,0),cost=q=>q.r<65?1:q.r<75?6:q.r<80?14+(q.r-75)*2:28*(1.6*
 
 const directory=typeof module==='undefined'?SBCDirectory:require('./directory')
 const {setDirectory}=directory
-function parseChallenge(name,pos,lines,icons=new Map()){
+function parseChallenge(name,pos,lines,icons=new Map(),selections=new Map()){
+ const clubChoices=new Map()
  const d={name,group:'현재 화면',dynamic:true,pos,lines,min:45,max:99,chem:0,rating:0,rules:[],errors:[],rule:lines.join(' · ')}
  const quality={bronze:[45,64],silver:[65,74],gold:[75,99]}
  const fields={'league':'l','leagues':'l','clubs':'c','club':'c','nationality':'n','nationalities':'n','nation':'n','nations':'n','countries/regions':'n','country/region':'n','countries':'n'}
@@ -47,7 +48,7 @@ function parseChallenge(name,pos,lines,icons=new Map()){
   else if(/^players? (?:with (?:a )?(?:minimum|min\.?) (?:ovr|rating) (?:of )?|rated )\d{2}(?: or higher|\+)?$/.test(label)&&/minimum|min\.|higher|\+/.test(label))add('above','r',+label.match(/\d+/)[0])
   else if(/^(?:players? (?:with |rated )?)?(?:ovr |ovr min\.? )?\d{2}\+?(?: ovr)?(?: or higher)?(?: rated)?$/.test(label)&&/\+|or higher|min/.test(label))add('above','r',+label.match(/\d+/)[0])
   else{
-   const match=directory.resolve(label,name,icons.get(raw))
+   const match=directory.resolve(label,name,icons.get(raw),selections,clubChoices)
    if(match?.field)add('ids',match.field,match.values)
    else d.errors.push(raw+(match?.error?' · '+match.error:''))
   }
@@ -55,6 +56,7 @@ function parseChallenge(name,pos,lines,icons=new Map()){
  if(count!==pos.length||!count||count>11||pos.some(p=>!/^([A-Z]{2,4})$/.test(p)))d.errors.push('선수 수와 사용 가능한 칸을 확인하세요')
  if(d.ratingMax!=null&&Math.max(d.rating,d.min)>d.ratingMax)d.errors.push('팀 평점 범위 충돌')
  if(d.min>d.max)d.errors.push('선수 등급 범위 충돌')
+ d.clubChoices=[...clubChoices.values()]
  d.free=d.chem===0
  return d
 }

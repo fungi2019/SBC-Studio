@@ -536,6 +536,22 @@ function bio(pool){
  return {q:hits[0],label,rare,totw,points}
 }
 
+// Keep picks in this tab only. A new account, formation, badge or requirement
+// must never inherit an answer from an unrelated challenge with the same title.
+const clubPicks=new Map()
+function chooseClub(previous,key,id){
+ const current=detect()
+ if(!previous?.choiceScope||current?.choiceScope!==previous.choiceScope||
+    current.fingerprint!==previous.fingerprint)return false
+ const group=current.clubChoices.find(c=>c.key===key)
+ if(!group||id!==''&&!group.options.some(o=>o.id===id))return false
+ const picks=new Map(clubPicks.get(current.choiceScope))
+ if(id===(group.defaultId||''))picks.delete(key)
+ else picks.set(key,id)
+ if(picks.size)clubPicks.set(current.choiceScope,picks)
+ else clubPicks.delete(current.choiceScope)
+ return true
+}
 function detect(){
  const name=title()
  if(!name||name==='My Club Players'||name==='Club Search')return null
@@ -555,9 +571,16 @@ function detect(){
  if(score)return Solver.pointChallenge(name,score,lines)
  if(!pitch().length||!exact('Work Area','button'))return null
  const pos=slots().map(e=>e.querySelector('.label').innerText.trim())
- const d=Solver.parseChallenge(name,pos,lines,icons)
+ const layout=pitch().map(e=>e.classList.contains('locked')?'#':e.querySelector('.label').innerText.trim())
+ const signature=[name,layout,lines.slice().sort(),[...icons].sort()]
+ const owner=clubName(),scope=JSON.stringify([owner,...signature])
+ const d=Solver.parseChallenge(name,pos,lines,icons,clubPicks.get(scope))
  if(pitch().length!==11)d.errors.push('포메이션 로딩 중')
- d.fingerprint=JSON.stringify([name,pitch().map(e=>e.classList.contains('locked')?'#':e.querySelector('.label').innerText.trim()),lines.slice().sort(),[...icons].sort()])
+ if(d.clubChoices.length){
+  d.choiceScope=scope
+  signature.push([owner,d.clubChoices.map(({key,selected})=>[key,selected]).sort()])
+ }
+ d.fingerprint=JSON.stringify(signature)
  return d
 }
 const ready=d=>title()===d.name&&slots().length===d.pos.length&&!!exact('Work Area','button')
@@ -1294,5 +1317,5 @@ async function finish30(name,validate){
   throw Error('보상 화면을 직접 확인하세요.')
 }
 
-return {list30,home30:()=>menu("Home"),enter30,submitButton30,exchange30,finish30,marketQuote,visit,pathContext,collectDirectory,recentCards,isSquad12,moved12,transferRows,countOnly,manualScore,scoreClubCount,bio,filteredRarity,detect,capture,resolveLocks,submittedKeys,cardKey,clubName,clubTotal,title,ready,pending:()=>checkpoint?.page||0,discard:()=>checkpoint=null,locks,scan,quotes,place,challenges,open,stop:()=>stopped=true,start:()=>stopped=false}
+return {list30,chooseClub,home30:()=>menu("Home"),enter30,submitButton30,exchange30,finish30,marketQuote,visit,pathContext,collectDirectory,recentCards,isSquad12,moved12,transferRows,countOnly,manualScore,scoreClubCount,bio,filteredRarity,detect,capture,resolveLocks,submittedKeys,cardKey,clubName,clubTotal,title,ready,pending:()=>checkpoint?.page||0,discard:()=>checkpoint=null,locks,scan,quotes,place,challenges,open,stop:()=>stopped=true,start:()=>stopped=false}
 })()

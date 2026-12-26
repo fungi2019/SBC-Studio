@@ -16,8 +16,13 @@ const aliases={
   93:['Trinidad and Tobago'],48:['Turkey'],190:['UAE'],95:['United States','United States of America']
  },
  l:{50:['Scottish Premiership','SPFL'],16:['Ligue 1'],31:['Serie A'],53:['LaLiga'],39:['Major League Soccer']},
- c:{11:['Manchester United','Man United'],1:['Arsenal FC'],241:['Barcelona'],22:['Dortmund']}
+ c:{11:['Manchester United','Man United'],1:['Arsenal FC'],241:['Barcelona'],22:['Dortmund'],
+    10:['Man City'],116017:['Man City'],13:['Newcastle United']}
 }
+// The side is only a display hint for known competitions. Two clubs can
+// share both a name and a side (e.g. Nacional). Only the club ID selects one.
+const men=new Set(['13','14','16','17','31','19','20','53','54','56','189','41','10','1003','308','319','78'])
+const women=new Set(['2216','2218','2236','2215','2222','2228','2229','2272','2231','2232','2230','2136','2233','2221','2273'])
 // Only these specific fixtures previously verified the intended side.
 const fixtures=new Map([
  ['RB Leipzig - Borussia Dortmund',['112172','22']],['FC Barcelona - Real Sociedad',['241','457']],
@@ -64,7 +69,7 @@ function playerFilter(query){
  const ids=field&&index.byName[field].get(text)
  return q=>normalize(q.a).includes(text)||(field?ids.has(String(q[field])):labels(q).some(label=>normalize(label).includes(text)))
 }
-function resolve(label,challenge,images={}){
+function resolve(label,challenge,images={},selections=new Map(),clubChoices=new Map()){
  const {byName,byId,parent}=index
  let raw=normalize(label).replace(/^players? from (?:the )?/,'').replace(/ players?$/,'')
  const prefix=raw.match(/^(club|team|league|nation|nationality|country\/region|country):\s*(.+)$/)
@@ -94,18 +99,31 @@ function resolve(label,challenge,images={}){
   const icons=images[f]||[]
   const options=names.map(x=>candidates(f,x))
   if(options.some(a=>!a.length))continue
-  const result=[]
-  for(const choices of options){
-   let ids=choices
-   if(icons.length&&ids.length>1)ids=ids.filter(id=>icons.includes(id))
-   if(ids.length>1&&f==='c'&&fixtures.has(challenge))ids=ids.filter(id=>fixtures.get(challenge).includes(id))
-   if(ids.length!==1){
-    const alternatives=choices.map(id=>byId.l.get(parent.get(id))||id)
-    return {error:f==='c'&&ids.length>1?'동명 구단 · '+alternatives.join(' / '):'ID 확인 필요'}
-   }
-   result.push(ids[0])
+  // A partial set of badges only identifies the clubs it actually matches.
+  // Reject contradictory evidence before consulting any saved selections.
+  if(icons.some(id=>!options.some(ids=>ids.includes(id))))return {error:'ID 확인 필요'}
+  const result=[],pending=new Set()
+  for(const [i,ids] of options.entries()){
+   const badges=ids.filter(id=>icons.includes(id))
+   if(badges.length>1)return {error:'ID 확인 필요'}
+   if(badges.length===1||ids.length===1){result.push(badges[0]||ids[0]);continue}
+   if(f!=='c')return {error:'ID 확인 필요'}
+   const canonical=byId.c.get(ids[0])
+   const label=ids.every(id=>byId.c.get(id)===canonical)?canonical:names[i]
+   const key=normalize(label)
+   const defaults=ids.filter(id=>fixtures.get(challenge)?.includes(id))
+   const defaultId=defaults.length===1?defaults[0]:undefined
+   const requested=selections.has(key)?selections.get(key):defaultId
+   const selected=ids.includes(requested)?requested:''
+   const choices=ids.map(id=>{
+    const l=parent.get(id)
+    return {id,league:byId.l.get(l)||l||'',side:men.has(l)?'men':women.has(l)?'women':''}
+   })
+   clubChoices.set(key,{key,label,options:choices,selected,...(defaultId?{defaultId}:{})})
+   if(selected)result.push(selected)
+   else pending.add(choices.map(q=>q.league||q.id).join(' / '))
   }
-  if(icons.some(id=>!result.includes(id)))return {error:'ID 확인 필요'}
+  if(pending.size)return {error:'동명 구단 · '+[...pending].join(' · ')}
   return {field:f,values:[...new Set(result)]}
  }
  return null

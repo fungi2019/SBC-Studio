@@ -1,4 +1,4 @@
-# SBC Studio 0.3.5
+# SBC Studio 0.3.6
 
 [한국어 안내](README.ko.md) · [Changes](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
 
@@ -13,6 +13,7 @@ An unofficial Chrome extension for building Ultimate Team squads from your club 
 | Scan club | Navigates the Web App and reads visible player cards. Active squad protection is on by default. |
 | Sync recent arrivals | Opens the club and checks only the first page sorted by Most Recent. Adds verified new players and keeps the rest of the inventory. |
 | Update nations, leagues and clubs | Optional refresh from EA's English filters. The bundled list works on first launch. |
+| Choose between clubs with the same name | Select the side and league for each ambiguous club. The selected ID applies only to that club requirement. Other squad slots remain open to either side. |
 | Find squad | Uses saved players. A full scan starts automatically only when the saved inventory is empty. Purchase suggestions are optional. |
 | Fill empty slots | Places players in the editor after confirmation. Final submission stays manual. |
 | Repeat and submit | After confirmation, submits eligible squads up to your count or until the solver stops finding squads. |
@@ -49,7 +50,9 @@ For an update, back up your current folder, keep any custom CSV separately, repl
 ## Limits and recovery
 
 - Only English EA labels are recognized. The solver estimates chemistry and ratings. A failed search can miss a valid squad.
-- Search saved regular players by name, OVR, English nation, league or club. For example, Scotland identifies the nationality. A club name shared by two teams needs a matching badge, league qualifier or recognized fixture. An ambiguous name stops the calculation. The reference covers the search menus. Other SBC wording may still be unsupported.
+- Search saved regular players by name, OVR, English nation, league or club. For example, Scotland identifies the nationality. Other SBC wording may still be unsupported.
+- A badge or league qualifier resolves a shared club name directly. Otherwise, check the team selector under the challenge and choose a league before using **Find squad**. For Manchester City, the Premier League team has ID 10 and the Barclays WSL team has ID 116017. For SL Benfica, Liga Portugal has ID 234 and Liga Portugal Feminino has ID 131358.
+- You can change a preset choice. Selections apply to the same club account, challenge, formation and requirements in this tab until reload. Changing a team clears the plan. The card counts show how many cards on file pass individual filters. Positions, chemistry and the five-card reserve still apply when building a squad.
 - After a purchase, send the player to the club. A listing, bid or purchase alone does not add a player. If a player is missing, select **Sync recent arrivals** and reopen your SBC. Tradeable players still require your permission to be used. A player outside that first page may require a manual rescan.
 - Batch runs start with an empty squad and require one repeatable challenge. They keep five eligible common cards per tier and exclude loans, Evolutions, active and special cards. Check the list after club or active squad changes.
 - Stop interrupts future steps. A submitted squad cannot be restored. If the receipt is uncertain, the app holds those cards and stops. Verify the actual outcome before resolving the pending entry.
@@ -61,7 +64,7 @@ For an update, back up your current folder, keep any custom CSV separately, repl
 
 ## Test and report
 
-With Node.js 24, run `node --test test.cjs language.test.cjs scan.test.cjs scotland.test.cjs directory.test.cjs directory-scan.test.cjs` in this folder. The tests simulate EA screens and card changes without connecting to your account. No npm install is needed. See [Changes](CHANGELOG.md) for the scope of live testing.
+With Node.js 24, run `node --test test.cjs language.test.cjs scan.test.cjs scotland.test.cjs directory.test.cjs directory-scan.test.cjs team-choice.test.cjs` in this folder. The tests simulate EA screens and card changes without connecting to your account. No npm install is needed. See [Changes](CHANGELOG.md) for the scope of live testing.
 
 For a bug report, include the extension version, Chrome version, UI language, SBC name, expected and actual results, and a redacted error message. If a submission is uncertain, do not repeat it just to reproduce a bug.
 

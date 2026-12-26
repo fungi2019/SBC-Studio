@@ -24,8 +24,8 @@ async function studio(o={}){
  for(const [id,v] of Object.entries({n30:'3',times30:'count',cap:'83',bp:'200',sp:'400',gp:'800'}))field(id).value=v
  for(const id of ['active','follow','market'])field(id).checked=true
  const root={getElementById:field,querySelectorAll:()=>[]}
- const host=new El();host.attachShadow=()=>root
- const document={createElement:()=>host,body:new El(),getElementById:field,querySelector:s=>s.includes('icon-home')&&o.away?null:new El(),addEventListener:(t,f)=>events[t]=f,removeEventListener:()=>{}}
+ const createElement=()=>{const e=new El();e.attachShadow=()=>root;return e}
+ const document={createElement,body:new El(),getElementById:field,querySelector:s=>s.includes('icon-home')&&o.away?null:new El(),addEventListener:(t,f)=>events[t]=f,removeEventListener:()=>{}}
  const gen=(n,r)=>Array.from({length:n},(_,i)=>({a:'Card'+r+'-'+i,r,n:'1',c:'1',l:'1',pos:['ST'],u:true,special:false}))
  const cards=[...gen(o.b??10,60),...gen(o.s??10,70),...gen(o.g??26,76),...gen(2,88),...gen(2,75).map(q=>({...q,active:true}))]
  const store={studio:{club,pool:cards,inventoryVersion:4,auditedAt:Date.now(),hasActiveScan:true,moves12:o.pending?[{kind:'sbc',club,name:craft,keys:['?'],cards:[]}]:[]},['studio.daily30.'+club]:o.login??true}
@@ -67,8 +67,45 @@ async function studio(o={}){
   await field('solve').onclick()
   return field('plan').options.length
  }
- return {store,calls,exchanges,field,api,Web,login,manual,solve,info:()=>field('info30').textContent}
+ return {store,calls,exchanges,field,api,Web,Solver,login,manual,solve,info:()=>field('info30').textContent}
 }
+test('team picker blocks an unresolved rule, shows separate counts, and clears a plan on switch',async()=>{
+ const {Web,Solver,field,solve,exchanges}=await studio({setup:s=>{
+  const build=(a,c,l,u=true)=>({a,c,l,n:'14',r:78,u,pos:['ST']})
+  s.pool.push(build('M','10','13'),build('T','10','13',false),build('W','116017','2216'),build('N','13','13'))
+ }})
+ const choices=new Map()
+ Web.detect=()=>{
+  const d=Solver.parseChallenge('City',['ST','ST'],['Manchester City OR Newcastle Utd: Min. 2 Players','Number of Players in the Squad: 2'],new Map(),choices)
+  d.fingerprint=JSON.stringify([...choices])
+  return d
+ }
+ Web.ready=()=>true
+ Web.chooseClub=(d,key,id)=>{choices.set(key,id);return true}
+ const picker=()=>field('teamFields36').options[0].options[0]
+ const change=id=>{const el=picker();el.value=id;el.onchange()}
+ field('detect').onclick()
+ assert.equal(field('teams36').hidden,false)
+ assert.equal(field('solve').disabled,true)
+ assert.deepEqual(picker().options.map(q=>q.value),['','10','116017'])
+ assert.match(picker().options[1].textContent,/남자팀 · Premier League/)
+ assert.match(picker().options[2].textContent,/여자팀 · Barclays WSL/)
+ change('10')
+ assert.equal(field('solve').disabled,false)
+ assert.match(field('teamFields36').options.at(-1).textContent,/Manchester City 1\/2 · Newcastle Utd 1\/1/)
+ assert.equal(await solve(),2,field('note').textContent)
+ assert.deepEqual(field('plan').options.map(r=>r.options[1].textContent).sort(),['M','N'])
+ assert.equal(picker().value,'10')
+ change('116017')
+ assert.equal(field('place').disabled,true)
+ assert.equal(field('plan').options.length,0)
+ assert.equal(await solve(),2,field('note').textContent)
+ assert.deepEqual(field('plan').options.map(r=>r.options[1].textContent).sort(),['N','W'])
+ change('')
+ assert.equal(field('solve').disabled,true)
+ assert.equal(field('place').disabled,true)
+ assert.equal(exchanges.length,0)
+})
 test('completed count mismatch replaces the old inventory and enables Find squad and repeat without rescanning',async()=>{
  const {store,Web,field,manual,exchanges}=await studio({manual:true})
  const cards=store.studio.pool.filter(q=>q.r===76).slice(0,19).map(q=>({...q,a:'New '+q.a}))
@@ -300,7 +337,7 @@ test('a completed scan does not retry a submission with an unknown outcome',asyn
  assert.equal(exchanges.length,1)
 })
 test('manifest scripts load, exact Repeatable label and fail-closed limits',()=>{
- assert.equal(data.version,'0.3.5')
+ assert.equal(data.version,'0.3.6')
  assert.deepEqual(R.daily,['Daily Bronze Upgrade','Daily Silver Upgrade'])
  assert.equal(R.remaining('Repeatable: 0',true),0)
  assert.equal(R.remaining('Repeatable: 2'),2)
@@ -391,6 +428,47 @@ test('visible team badges distinguish two clubs of the same name and change the 
  const second=Web.detect()
  assert.equal(second.rules[0].values[0],'1')
  assert.notEqual(first.fingerprint,second.fingerprint)
+})
+test('real Web.detect binds choices to the account, SBC, layout, rules and evidence',()=>{
+ const {els,Web,nodes,body}=fixture()
+ const first=els('Manchester City OR Newcastle Utd: Min. 2 Players',{img:[]})
+ const lines=[first,els('England: Min. 3 Players'),els('Players from the same Club: Max 4'),
+  els('Leagues in Squad: Min. 2'),els('Team Rating: Min. 76'),els('Total Chemistry: Min. 26'),
+  els('Number of Players in the Squad: 11')]
+ const title=els('Manchester City - Newcastle United')
+ const labels='GK RB CB CB LB RM CM CM LM ST ST'.split(' ').map(p=>els(p))
+ nodes['.ut-squad-slot-view']=labels.map(p=>els('',{'.label':[p]}))
+ nodes['h1.title']=[title]
+ nodes['.sbc-requirements-checklist li']=[...lines,...lines]
+ const before=Web.detect(),key='manchester city'
+ assert.equal(before.errors.length,1)
+ assert.equal(Web.chooseClub(before,key,'13'),false)
+ assert.equal(Web.chooseClub(before,key,'10'),true)
+ const men=Web.detect()
+ assert.equal(men.errors.length,0)
+ assert.equal(men.rules[0].values.join(','),'10,13')
+ assert.notEqual(before.fingerprint,men.fingerprint)
+ assert.equal(Web.chooseClub(before,key,'116017'),false)
+ assert.equal(Web.detect().fingerprint,men.fingerprint)
+ for(const [el,value] of [[body,'Est. Nov 2020\nOTHER'],[title,'Another SBC'],[labels[8],'LW'],[lines[1],'England: Min. 4 Players']]){
+  const old=el.innerText
+  el.innerText=value
+  assert.equal(Web.detect().clubChoices[0].selected,'')
+  assert.equal(Web.chooseClub(men,key,'116017'),false)
+  el.innerText=old
+ }
+ const badge=els()
+ badge.src='/clubs/dark/116017.png'
+ first.children.img.push(badge)
+ assert.equal(Web.detect().rules[0].values.join(','),'116017,13')
+ assert.equal(Web.detect().clubChoices.length,0)
+ first.children.img.pop()
+ assert.equal(Web.chooseClub(men,key,'116017'),true)
+ const women=Web.detect()
+ assert.notEqual(women.fingerprint,men.fingerprint)
+ assert.equal(women.rules[0].values.join(','),'116017,13')
+ assert.equal(Web.chooseClub(women,key,''),true)
+ assert.equal(Web.detect().fingerprint,before.fingerprint)
 })
 test('visible EA tiles distinguish repeats, cooldown, non-repeatable and ambiguous names',()=>{
  const {els,Web,nodes}=fixture()

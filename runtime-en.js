@@ -5,6 +5,13 @@ function runtimeEnglish(text) {
   if (!/[가-힣]/.test(value)) return value
   if (!runtimeEnglish.translate) {
     const phrases = new Map([
+      ["동명 구단 선택","Choose between clubs with the same name"],
+      ["이 SBC에만 적용됩니다. 웹앱을 새로고침하면 초기화됩니다.","Applies to this SBC only. Reloading the Web App clears your choice."],
+      ["팀 선택","Select a team"],
+      ["남자팀","Men"],
+      ["여자팀","Women"],
+      ["카드 기준 통과 / 등록 수","Pass card filters / on file"],
+      ["동명 구단 선택에서 해당 팀을 지정하세요.","Choose the team for each shared club name."],
       ["중지됨. 배치된 카드는 그대로 유지됩니다.","Stopped. Players already placed will stay in the squad."],
       ["EA 웹앱에서 실행하세요.","Open the EA Web App first."],
       ["화면을 확인하세요.","Check the Web App."],
