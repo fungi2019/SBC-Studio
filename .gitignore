@@ -1,0 +1,16 @@
+node_modules/
+.env
+.env.*
+*.log
+*.zip
+*.png
+*.webp
+*.jpg
+*.csv
+!catalog.csv
+!ID-AUDIT.csv
+.DS_Store
+Thumbs.db
+exports/
+private/
+coverage/
