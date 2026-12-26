@@ -5,9 +5,10 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm')
 const page=(start,n=20)=>Array.from({length:n},(_,i)=>start+i)
 
-function fixture(total,pages,{interrupt,delayNext=0,filtered}={}){
+function fixture(total,pages,{interrupt,delayNext=0,filtered,recentFault}={}){
  let now=0,shown=0,index=0,screen='Home',club='TEST'
  let choosing=false,rarity='',showFiltered=false
+ let sorting=false,byRecent=false
  const clicks=[],reports=[]
  const element=(innerText,children={},click)=>({
   innerText,classList:{contains:()=>false},getClientRects:()=>[1],closest:()=>null,
@@ -38,15 +39,24 @@ function fixture(total,pages,{interrupt,delayNext=0,filtered}={}){
   querySelectorAll(s){
    if(s==='h1.title')return [element(screen)]
    if(s==='button.ut-tab-bar-item')return ['Club','Squads'].map(label=>element(label,{},()=>screen=label))
-   if(s==='.ut-squad-slot-view .rating')return [element('76')]
+   if(s==='.ut-squad-slot-view .rating')return recentFault==='active'?[]:[element('76')]
    if(s==='.ut-squad-slot-view')return [card(1)]
    if(screen==='Squads')return [element('Active Squad')]
    if(screen==='Club')return [element('Players',{},()=>show(0))]
    if(screen==='Club Search'){
+    const recentOption=element('Most Recent',{},()=>{byRecent=true;sorting=recentFault==='open'})
+    if(sorting)return [recentOption]
     if(s==='li')return choosing?[element('Team of the Week',{},()=>{choosing=false;rarity='Team of the Week'})]:[]
-    return [element('Reset',{},()=>rarity=''),element('Rating High to Low'),element(rarity||'Rarity',{},()=>choosing=true),element('Search',{},()=>{showFiltered=!!rarity;show(0)})]
+    return [element('Reset',{},()=>{rarity='';byRecent=false}),
+     element(byRecent&&recentFault!=='sort'?'Most Recent':'Rating High to Low',{},()=>sorting=true),
+     element(rarity||'Rarity',{},()=>choosing=true),element('Search',{},()=>{
+      showFiltered=!!rarity
+      if(byRecent&&recentFault==='switch')club='OTHER'
+      show(byRecent&&recentFault==='previous'?1:0)
+     })]
    }
    if(screen!=='My Club Players')return []
+   if(s==='li.listFUTItem.has-auction-data'&&recentFault==='auction')return [rows[index][0]]
    if(s==='li.listFUTItem'||s==='.paginated li.listFUTItem')return showFiltered?specials:rows[index]
    if(s!=='button')return []
    const buttons=[element('Search',{},()=>screen='Club Search')]
@@ -60,12 +70,41 @@ function fixture(total,pages,{interrupt,delayNext=0,filtered}={}){
   MouseEvent:class{constructor(type){this.type=type}},Date:class extends Date{static now(){return now}},
   setTimeout(fn,ms){now+=ms;fn()}
  })
- for(const f of ['data.js','solver.js','repeat.js','web.js'])vm.runInContext(fs.readFileSync(__dirname+'/'+f,'utf8'),context)
+ for(const f of ['data.js','reference.js','directory.js','solver.js','repeat.js','web.js'])vm.runInContext(fs.readFileSync(__dirname+'/'+f,'utf8'),context)
  const Web=vm.runInContext('Web',context)
  const scan=(protect=false,reference=[])=>Web.scan(()=>{},protect,false,[],r=>reports.push(r),reference)
  return {Web,clicks,reports,scan}
 }
 
+test('recent arrivals verify Most Recent and only read the first club page with optional active protection',async()=>{
+ for(const protect of [true,false]){
+  const {Web,clicks}=fixture(750,[page(1),page(21)])
+  const cards=protect?await Web.recentCards('TEST',()=>{}):await Web.recentCards('TEST',()=>{},false)
+  assert.deepEqual(clicks,[...(protect?['Squads','Active Squad']:[]),'Club','Players','Search','Reset','Rating High to Low','Most Recent','Search'])
+  assert.deepEqual(Array.from(cards,q=>q.a),page(1).map(i=>'P'+i))
+  assert.deepEqual(Array.from(cards.filter(q=>q.active),q=>q.a),protect?['P1']:[])
+  assert.equal(Web.pending(),0)
+ }
+})
+test('recent arrivals reject another account, unverifiable sort or protection, later pages and auction results',async()=>{
+ for(const recentFault of ['switch','sort','open','active','previous','auction']){
+  const {Web,clicks}=fixture(40,[page(1),page(21)],{recentFault})
+  await assert.rejects(Web.recentCards('TEST',()=>{}),undefined,recentFault)
+  assert.ok(!clicks.includes('Next'))
+ }
+ const {Web,clicks}=fixture(3,[page(1,3)])
+ await assert.rejects(Web.recentCards('OTHER',()=>{}))
+ assert.deepEqual(clicks,[])
+})
+test('recent arrivals leave a stopped full scan checkpoint intact',async()=>{
+ const {Web,scan}=fixture(40,[page(1),page(21)],{interrupt:'stop'})
+ await assert.rejects(scan())
+ const pending=Web.pending()
+ assert.ok(pending)
+ Web.start()
+ await Web.recentCards('TEST',()=>{},false)
+ assert.equal(Web.pending(),pending)
+})
 test('TOTW filter checks only matching pages, keeps roster identities and distinguishes zero results',async()=>{
  for(const filtered of [[1,99],[]]){
   const {Web,clicks}=fixture(400,[page(1),page(21)],{filtered})

@@ -1,5 +1,13 @@
 # Changes
 
+## 0.3.5 · 2026-12-26
+
+- Added the 166 nationalities, 68 leagues and 839 team entries (including 69 national sides) visible in the English FC 27 Web App filters. Existing inventories can use the new rules immediately. Fixed the missing Scotland rule and the reversed IDs for Borussia Dortmund and RB Leipzig.
+- Check [ID-AUDIT.csv](ID-AUDIT.csv) for the comparison with 0.3.4's built-in lookup. An optional local directory could previously supply more club names. The 71 pairs of teams with identical names need additional context. Unsupported or ambiguous requirements stop the solver.
+- Player search accepts English nations, leagues and teams. Optional directory updates read the nation list and can continue past Liga Chile when EA shows its empty club picker twice.
+- Recognizes confirmed individual sends to the club from market results and transfer targets. Select **Sync recent arrivals** for missed purchases or pack players. It checks the first page sorted by Most Recent and keeps earlier records and unresolved outgoing transfers.
+- Verified the menu data and a Scottish goalkeeper in the live Web App. Tested the updated code with local simulations. No live purchase or submission was used to test this version.
+
 ## 0.3.4 · 2026-12-26
 
 - Full scans now start automatically only when the saved club inventory is empty. Removed automatic scans after 20 changes, after 24 hours and before every search. Manual scan and resume remain available.

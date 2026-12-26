@@ -39,6 +39,8 @@ test('dynamic progress and failure messages preserve card numbers',()=>{
  '클럽에서 나간 카드 확인 필요 · 전체 갱신을 눌러 명단을 확인하세요.',
  '이전 버전 명단 · 전체 갱신을 눌러 명단을 확인하세요.',
  'TOTW 필터만 확인 중','TOTW 확인 2장',
+ '국적 166 · 리그 68 · 구단 839','Arsenal · 동명 구단 · Premier League (ENG 1) / Barclays WSL (ENG 1)',
+ 'Scotland · ID 확인 필요','최근 입고 반영 · 추가 2장',
  'SBC 제출 · 제외 7장 · 현재 731장','Nelson 75 · 이름 검색',
  'Winter Wildcards Crafting Upgrade · 4/4회 · 제출 완료',
  '브론즈 · 잔여 0회 · 이미 완료 또는 잠김','실버 · 1/3회 · 선수 1장 배치',

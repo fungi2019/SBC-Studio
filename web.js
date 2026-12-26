@@ -161,7 +161,7 @@ async function readPage(cp,log,from,timing){
  throw new ScanDelay(reason)
 }
 
-async function sortClub(recent=false){
+async function sortClub(recent=false,account){
  await press('Search','button')
  await until(()=>title()==='Club Search'&&exact('Reset','button'),'클럽 검색 창을 열 수 없습니다')
  await sleep(300)
@@ -171,6 +171,10 @@ async function sortClub(recent=false){
  const other=exact('Most Recent')?'Most Recent':'Rating Low to High'
  if(!exact(target)){
  await press(other);await press(target)
+ }
+ if(recent){
+  if(clubName()!==account)throw Error('클럽 변경 감지')
+  await until(()=>title()==='Club Search'&&exact(target)&&!exact(target,'li')&&!exact('Rating High to Low')&&!exact('Rating Low to High'),'검색 결과 확인 실패')
  }
  await press('Search','button')
  await until(()=>title()==='My Club Players','선수 검색 결과 대기 실패')
@@ -535,15 +539,25 @@ function bio(pool){
 function detect(){
  const name=title()
  if(!name||name==='My Club Players'||name==='Club Search')return null
- const rows=list('.sbc-requirements-checklist li').map(e=>clean(e.innerText.replace(/[\uE000-\uF8FF✓✔✕✗]/g,''))).filter(Boolean)
+ const icons=new Map()
+ const rows=list('.sbc-requirements-checklist li').map(e=>{
+  const line=clean(e.innerText.replace(/[\uE000-\uF8FF✓✔✕✗]/g,''))
+  const links=icons.get(line)||{n:[],l:[],c:[]}
+  for(const image of list('img',e)){
+   const hit=image.src?.match(/\/(flags|clubs|leagues)\/(?:[^/]+\/)?(\d+)\.png(?:[?#]|$)/)
+   if(hit)links[({flags:'n',clubs:'c',leagues:'l'})[hit[1]]].push(hit[2])
+  }
+  if(links.n.length||links.c.length||links.l.length)icons.set(line,links)
+  return line
+ }).filter(Boolean)
  const lines=[...new Set(rows)]
  const score=list('.ut-one-click-sbc-header-view--score-value')[0]?.innerText.trim()
  if(score)return Solver.pointChallenge(name,score,lines)
  if(!pitch().length||!exact('Work Area','button'))return null
  const pos=slots().map(e=>e.querySelector('.label').innerText.trim())
- const d=Solver.parseChallenge(name,pos,lines)
+ const d=Solver.parseChallenge(name,pos,lines,icons)
  if(pitch().length!==11)d.errors.push('포메이션 로딩 중')
- d.fingerprint=JSON.stringify([name,pitch().map(e=>e.classList.contains('locked')?'#':e.querySelector('.label').innerText.trim()),lines.slice().sort()])
+ d.fingerprint=JSON.stringify([name,pitch().map(e=>e.classList.contains('locked')?'#':e.querySelector('.label').innerText.trim()),lines.slice().sort(),[...icons].sort()])
  return d
 }
 const ready=d=>title()===d.name&&slots().length===d.pos.length&&!!exact('Work Area','button')
@@ -796,43 +810,68 @@ function submittedKeys(pool){
 function isSquad12(){
  return !!slots().length&&!!(exact('Work Area','button')||list('button.actionTab').some(e=>/Submit/i.test(e.innerText)))
 }
+// After sending a purchase, the market may still show other listings of the
+// same player. The listing disappearing is never evidence of ownership.
+const transferScreen=/^(?:search results|transfer market|search the transfer market|transfer targets|transfer list|items won|won items|item won|item purchased|purchase successful)$/i
+const clubReceipt=text=>text.match(/^\s*(?:(?:all |the |your |\d+ )?(?:items?|players?) (?:has been |have been |was |were )?)?(?:successfully )?(?:sent|stored|moved|added) (?:to|in) (?:my |your |the )?club(?: successfully)?[.!]?\s*$/im)?.[0].trim()||''
 function moved12(t){
- if(title()!==t.screen)return false
  const text=document.body.innerText
+ const incoming=t.m.kind==='add',market=transferScreen.test(t.screen)
+ const same=title()===t.screen
+ if(!same&&!incoming)return false
  if(/^(?:failed to (?:send|store|move|list)|there was (?:an error|a problem) (?:sending|storing|moving|listing)|unable to (?:send|store|move|list))/im.test(text))return 'failed'
+ if(incoming){
+  const receipt=clubReceipt(text)
+  if(!receipt)t.oldReceipt=''
+  if(t.latest&&receipt&&receipt!==t.oldReceipt&&Date.now()-t.m.time<10000)return true
+  if(market||!same)return false
+ }
  const rows=list('li.listFUTItem').filter(e=>e.querySelector('.player.item'))
  const shown=rows.map(card)
  if(shown.some(q=>!q)||shown.some(q=>t.m.keys.includes(cardKey(q))))return false
- if(t.m.kind==='add'){
-  if(/You have no unassigned items|all items (?:have been )?sent to (?:my |your )?club|items? (?:successfully )?(?:sent|stored) (?:to|in) (?:my |your )?club/i.test(text))return true
+ if(incoming){
+  if(/You have no unassigned items/i.test(text))return true
   if(!shown.length)return false
   if(/^(?:unassigned|new items|keep items|pack results)/i.test(t.screen))return /(?:untradeable duplicates|duplicate items|^items$)/im.test(text)
-  return /^(?:transfer targets|transfer list|items won|won items)/i.test(t.screen)
+  return false
  }
  return /^(?:item (?:sold|listed)|quick sell successful|item sent to transfer list)/im.test(text)
 }
 
 
-function transferRows(label){
+function transferRows(label,button){
  const screen=title()||''
  if(/sbc storage|swap.*duplicate/i.test(label))return {ignore:true}
  const incoming=/^(?:(?:send|move|store|keep|add)\b.*\bclub\b|send all|store all|send items|keep all)/i.test(label)
  const outgoing=/^(?:quick sell|list on transfer market|send to transfer list|move to transfer list)/i.test(label)
  if(!incoming&&!outgoing)return null
- const holding=/^(?:unassigned|new items|keep items|pack results|transfer targets|transfer list|items won|won items)/i.test(screen)
+ const market=transferScreen.test(screen)
+ const holding=market||/^(?:unassigned|new items|keep items|pack results)/i.test(screen)
  if(outgoing&&holding)return {ignore:true}
  const kind=incoming?'add':'remove',unknown={kind,unknown:true}
  if(!(incoming&&holding||outgoing&&screen==='My Club Players'))return unknown
  const all=/\ball\b|\bitems\b|\bremaining\b/i.test(label)
+ // A transfer page can mix bids, listings and won items. Never import the
+ // page as a batch or use an arbitrary matching auction behind a dialog.
+ if(market&&(all||!/\bclub\b/i.test(label)))return unknown
  const items=list('li.listFUTItem')
  const marker=all&&incoming?list('h1,h2,h3,h4,span,div,p').find(e=>/^(?:untradeable duplicates|duplicates|duplicate items)$/i.test(clean(e.innerText))):null
- const rows=all?items.filter(e=>!marker||!!(e.compareDocumentPosition(marker)&4)):items.filter(e=>e.classList.contains('selected'))
+ let rows=all?items.filter(e=>!marker||!!(e.compareDocumentPosition(marker)&4)):items.filter(e=>e.classList.contains('selected'))
+ if(market){
+  const dialog=button&&dialogs30().find(d=>d.contains(button))
+  const row=button?.closest?.('li.listFUTItem')
+  if(row&&items.includes(row))rows=[row]
+  else if(dialog){
+   if(list('.player.item',dialog).length!==1)return unknown
+   rows=[dialog]
+  }
+ }
  if(!rows.length||(!all&&rows.length!==1))return unknown
  const players=rows.filter(e=>e.querySelector('.player.item'))
  if(!players.length)return rows.every(e=>e.querySelector('.consumable,.manager'))?{ignore:true}:unknown
  const cards=players.map(card)
  if(cards.some(q=>!q||q.evo||q.loan||q.incomplete))return unknown
- return {kind,cards,screen}
+ return {kind,cards,screen,oldReceipt:incoming?clubReceipt(document.body.innerText):''}
 }
 async function countOnly(club){
  guard()
@@ -850,27 +889,68 @@ async function countOnly(club){
 }
 
 
-async function recentCards(account,log){
- if(title()!=='Club'||clubName()!==account)return []
- await press('Players','h1,h2,h3')
+async function recentCards(account,log,protect=true){
+ const verify=()=>{
+  guard()
+  if(!account||clubName()!==account)throw Error('클럽 변경 감지')
+ }
+ verify()
+ const active=protect?await activeSquad(log):[]
+ verify()
+ if(title()!=='Club')await menu('Club')
+ const players=await until(()=>title()==='Club'&&exact('Players','h1,h2,h3'),'클럽 열기 실패')
+ verify()
+ await tap(players)
  await until(()=>title()==='My Club Players'&&clubRows().length,'최근 입고 목록 열기 실패')
- await sortClub(true)
+ verify()
+ await sortClub(true,account)
+ // This is an additive snapshot. Never page through the club, replace the
+ // main scan checkpoint, or infer ownership from visible auction rows.
  const cp={club:account,cards:new Map()}
  const page=await readPage(cp,log)
- return page.data
+ checkContext(cp)
+ if(previous()||list('li.listFUTItem.has-auction-data').length||list('button.icon-transfer.selected').length)throw Error('검색 결과 확인 실패')
+ return page.data.map(q=>({...q,active:active.some(v=>v.r===q.r&&(!v.c||q.c===v.c)&&(!v.n||q.n===v.n)&&(!v.l||q.l===v.l))}))
 }
 
 async function collectDirectory(db,commit,log){
  const row=type=>list('.ut-search-filter-control--row').find(e=>e.querySelector('img')?.src.includes('/'+type+'/'))
  const id=(src,type)=>src?.split('/'+type+'/')[1]?.match(/^[^/]+\/(\d+)\.png/)?.[1]
  const selected=t=>id(row(t)?.querySelector('img')?.src,t)
- const choices=()=>list('li').filter(e=>clean(e.innerText)&&e.closest('.inline-list-select'))
- const byName=name=>choices().find(e=>clean(e.innerText)===name)
- async function expand(t){
+ const menuFor=t=>row(t)?.closest('.inline-list-select')
+ const opened=t=>menuFor(t)?.classList.contains('is-open')
+ const choices=t=>opened(t)?list('ul.inline-list li',menuFor(t)).filter(e=>clean(e.innerText)&&clean(e.innerText)!=='Any'):[]
+ const leagueOption=league=>choices('leagues').find(e=>id(e.style.backgroundImage,'leagues')===league.key&&clean(e.innerText)===league.name)
+ const clubOption=name=>choices('clubs').find(e=>clean(e.innerText)===name)
+ async function close(t){
+  if(!opened(t))return
+  await tap(row(t).querySelector('span.label'))
+  await until(()=>!opened(t),'검색 화면 변경')
+ }
+ // Liga Chile currently exposes just the hidden "Any" placeholder. Require
+ // that exact state twice, including a fresh open. No other timeout is empty.
+ function emptyChile(league){
+  if(league?.key!=='2249'||league.name!=='Liga Chile (CHI 1)'||selected('leagues')!==league.key||selected('flags')||!opened('clubs'))return false
+  const menu=menuFor('clubs'),items=menu.querySelectorAll('ul.inline-list li')
+  return !menu.matches('[aria-busy="true"],.loading')&&!menu.querySelector('[aria-busy="true"],.loading')&&
+   items.length===1&&!visible(items[0])&&clean(items[0].textContent)==='Any'&&/\/clubs\/[^/]+\/default\.png/.test(items[0].style.backgroundImage)
+ }
+ async function expand(t,league,retry=false){
   if(title()!=='Club Search')throw Error('검색 화면 변경')
   const field=await until(()=>row(t)?.querySelector('span.label'),'필터 찾기 실패')
-  await tap(field)
-  return until(()=>choices().length&&choices(),'목록 표시 실패')
+  if(!opened(t))await tap(field)
+  let since=null
+  const rows=await until(()=>{
+   if(title()!=='Club Search')throw Error('검색 화면 변경')
+   const options=choices(t)
+   if(options.length)return options
+   if(t!=='clubs'||!emptyChile(league)){since=null;return false}
+   since??=Date.now()
+   return Date.now()-since>=2500&&[]
+  },'목록 표시 실패')
+  if(rows.length||retry)return rows
+  await close(t)
+  return expand(t,league,true)
  }
  if(title()!=='Club Search'){
   if(title()!=='My Club Players'){
@@ -882,6 +962,16 @@ async function collectDirectory(db,commit,log){
  }
  await until(()=>title()==='Club Search'&&row('leagues'),'검색 필터 없음')
  await press('Reset','button')
+ if(row('flags')){
+  const countries=new Map(),names=new Map()
+  for(const option of await expand('flags')){
+   const name=clean(option.innerText),key=id(option.style.backgroundImage,'flags')
+   if(!key||countries.has(key)&&countries.get(key)!==name||names.has(name)&&names.get(name)!==key)throw Error('검색 결과 확인 실패')
+   countries.set(key,name);names.set(name,key)
+  }
+  await close('flags')
+  db.nations=[...names]
+ }
  const options=await expand('leagues')
  const leagues=options.map(e=>({name:clean(e.innerText),key:id(e.style.backgroundImage,'leagues')}))
  if(!leagues.length||leagues.some(l=>!l.key)||new Set(leagues.map(l=>l.key)).size!==leagues.length)throw Error('리그 ID 확인 실패')
@@ -889,25 +979,26 @@ async function collectDirectory(db,commit,log){
  db.total=leagues.length
  for(const [i,l] of leagues.entries()){
   guard()
-  if(db.groups[l.key]?.name===l.name)continue
+  if(db.groups[l.key]?.name===l.name&&db.groups[l.key].teams?.length)continue
   log((i+1)+'/'+leagues.length+' · '+l.name)
-  if(!byName(l.name))await expand('leagues')
-  await tap(await until(()=>byName(l.name),'리그 찾기 실패'))
+  if(!opened('leagues'))await expand('leagues')
+  await tap(await until(()=>leagueOption(l),'리그 찾기 실패'))
   await until(()=>selected('leagues')===l.key,'리그 전환 실패')
-  const opts=await expand('clubs')
+  const opts=await expand('clubs',l)
   const teams=opts.map(e=>[clean(e.innerText),id(e.style.backgroundImage,'clubs')])
-  if(!teams.length||new Set(teams.map(a=>a[0])).size!==teams.length)throw Error(l.name+' · 중복 구단명')
+  if(new Set(teams.map(a=>a[0])).size!==teams.length)throw Error(l.name+' · 중복 구단명')
   for(const pair of teams){
    if(pair[1])continue
-   if(!byName(pair[0]))await expand('clubs')
-   await tap(await until(()=>byName(pair[0]),'구단 찾기 실패'))
+   if(!opened('clubs'))await expand('clubs')
+   await tap(await until(()=>clubOption(pair[0]),'구단 찾기 실패'))
    pair[1]=await until(()=>clean(row('clubs').innerText)===pair[0]&&selected('clubs'),'구단 ID 확인 실패')
   }
-  if(choices().length)await tap(row('clubs').querySelector('span.label'))
+  await close('clubs')
   if(selected('leagues')!==l.key||new Set(teams.map(a=>a[1])).size!==teams.length)throw Error('구단 ID 충돌')
   db.groups[l.key]={name:l.name,teams}
   await commit(db)
  }
+ await close('leagues')
  await press('Reset','button')
 }
 

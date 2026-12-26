@@ -197,6 +197,72 @@ test('a confirmed negative TOTW result is reused but a failed lookup is retryabl
  assert.equal(calls,2)
  assert.equal(a.store.studio.pool.length,50)
 })
+test('recent arrivals are manual, additive, idempotent and preserve trade settings and trusted data',async()=>{
+ const a=await studio({manual:true,setup:s=>Object.assign(s.pool[20],{rare:true,bioLabel:'Rare',totw:false,active:true})})
+ const before=structuredClone(a.store.studio.pool)
+ const card=(name,props)=>({...before[21],a:name,u:false,active:false,...props})
+ const bought=card('Bought'),protectedCard=card('Protected',{active:true})
+ const calls=[]
+ a.Web.scan=async()=>{calls.push('full');throw Error('unexpected full scan')}
+ a.Web.recentCards=async(club,log,protect)=>{
+  calls.push([club,protect])
+  return [bought,protectedCard,card(before[20].a),card('Loan',{loan:true}),card('Evo',{evo:'progress'}),
+   card('Partial',{incomplete:true}),card('Duplicate'),card('Duplicate',{u:true}),card('Variant'),card('Variant',{loan:true})]
+ }
+ a.api.observeAction('Send to club',{event:{kind:'add',unknown:true}})
+ assert.equal(await a.solve(),7)
+ assert.equal(calls.length,0)
+ await a.field('arrivals35').onclick()
+ assert.deepEqual(calls,[['TEST',true]])
+ assert.deepEqual(a.store.studio.pool,[...before,bought,protectedCard].sort((a,b)=>a.r-b.r),a.field('note').textContent)
+ assert.match(a.field('note').textContent,/거래 가능/)
+ assert(!a.field('trade').checked)
+ assert.equal(a.field('place').disabled,true)
+ const synced=structuredClone(a.store.studio)
+ await a.field('arrivals35').onclick()
+ assert.deepEqual(a.store.studio,synced)
+ assert.equal(a.exchanges.length,0)
+})
+test('recent arrivals only settle confirmed add rows and preserve all conflicting holds',async()=>{
+ const card=a=>({a,r:79,n:'1',l:'1',c:'1',pos:['ST'],u:false,active:false,special:false})
+ const move=(kind,...cards)=>({kind,club:'TEST',name:kind,cards,keys:cards.map(q=>q.a+'|79|1|1|1|0:')})
+ const [yes,missing,held,dup,changed]=['Yes','Absent','Held','Two adds','Trade changed'].map(card)
+ const rest=[move('sbc',held),move('add',dup),move('add',dup,changed)]
+ const a=await studio({setup:s=>s.moves12=[move('add',yes,missing,held),...rest]})
+ a.Web.recentCards=async()=>[yes,held,dup,{...changed,u:true}]
+ await a.field('arrivals35').onclick()
+ assert.deepEqual(a.store.studio.pool.filter(q=>q.r===79),[yes],a.field('note').textContent)
+ assert.deepEqual(a.store.studio.moves12,[move('add',missing,held),...rest])
+ a.Web.recentCards=async()=>[missing,held,dup]
+ await a.field('arrivals35').onclick()
+ assert.deepEqual(a.store.studio.moves12,[move('add',held),...rest])
+})
+test('recent arrivals refuse stale, interrupted, dirty or checkpointed inventories and concurrent clicks',async()=>{
+ for(const reason of ['dirty','checkpoint','stale','changed account','cancel','error','unknown hold','busy']){
+  const a=await studio({setup:s=>{
+   if(reason==='dirty')s.dirty='카드 식별 충돌'
+   if(reason==='unknown hold')s.moves12=[{club:'TEST',name:craft,kind:'sbc',keys:[],cards:[]}]
+  }})
+  const before=structuredClone(a.store.studio)
+  const click=()=>a.field('arrivals35').onclick()
+  let calls=0
+  if(reason==='checkpoint')a.Web.pending=()=>3
+  a.Web.recentCards=async()=>{
+   calls++
+   if(reason==='changed account')a.Web.clubName=()=> 'another'
+   if(reason==='cancel')a.field('stop').onclick()
+   if(reason==='error')throw Error('failed')
+   if(reason==='stale')a.store.studio.pool.pop()
+   if(reason==='busy')await click()
+   return [{...before.pool[0],a:'New player',active:false}]
+  }
+  await click()
+  assert.equal(calls,['dirty','checkpoint'].includes(reason)?0:1,reason)
+  if(reason==='stale')before.pool.pop()
+  if(reason==='busy')assert.equal(a.store.studio.pool.length,51)
+  else assert.deepEqual(a.store.studio,before,reason)
+ }
+})
 test('a confirmed special from a pack can be checked without rebuilding the inventory',async()=>{
  const a=await studio({manual:true,rules:['TOTW: Min. 1'],setup:s=>s.pool.forEach(q=>q.totw=false)})
  const checks=[]
@@ -234,7 +300,7 @@ test('a completed scan does not retry a submission with an unknown outcome',asyn
  assert.equal(exchanges.length,1)
 })
 test('manifest scripts load, exact Repeatable label and fail-closed limits',()=>{
- assert.equal(data.version,'0.3.4')
+ assert.equal(data.version,'0.3.5')
  assert.deepEqual(R.daily,['Daily Bronze Upgrade','Daily Silver Upgrade'])
  assert.equal(R.remaining('Repeatable: 0',true),0)
  assert.equal(R.remaining('Repeatable: 2'),2)
@@ -297,7 +363,7 @@ function fixture(){
  const events=[],nodes={},body=els('Est. Nov 2020\nTEST\n'+bronze),document=els('',nodes);document.body=body
  const ctx=vm.createContext({document,location:{pathname:'/ultimate-team/web-app/'},window:{},MouseEvent:class{constructor(type){this.type=type}},
   getComputedStyle:()=>({visibility:'visible'}),setTimeout:fn=>setImmediate(fn)})
- for(const file of ['data.js','solver.js','repeat.js','web.js'])
+ for(const file of ['data.js','reference.js','directory.js','solver.js','repeat.js','web.js'])
   vm.runInContext(code(file).replace('return {list30,','return {tile30,confirm30,reward30,init:p=>placement=p,list30,'),ctx)
  const {Web,SBCData}=vm.runInContext('({Web,SBCData})',ctx)
  const q={a:'Example',r:59,n:'3',l:'2',c:'1',u:true,pos:['ST']},p={s:[q]},rating=els('59')
@@ -310,8 +376,22 @@ function fixture(){
  nodes['button.actionTab']=[els('Submit')]
  const d=Web.detect(),i=SBCData.sets.push(d)-1
  Web.init({title:bronze,club:'TEST',cards:p.s,nodes:[rating]})
- return {els,Web,events,nodes,q,p,d,i,rating}
+ return {els,Web,events,nodes,q,p,d,i,rating,body}
 }
+test('visible team badges distinguish two clubs of the same name and change the challenge fingerprint',()=>{
+ const {els,Web,nodes}=fixture()
+ const rule=els('Arsenal: Min. 1 Player',{img:[]})
+ nodes['.sbc-requirements-checklist li']=[rule,els('Number of Players in the Squad: 1')]
+ assert.match(Web.detect().errors[0],/동명 구단/)
+ const badge=els('');rule.children.img.push(badge)
+ badge.src='/clubs/dark/116009.png'
+ const first=Web.detect()
+ assert.equal(first.rules[0].values[0],'116009')
+ badge.src='/clubs/dark/1.png'
+ const second=Web.detect()
+ assert.equal(second.rules[0].values[0],'1')
+ assert.notEqual(first.fingerprint,second.fingerprint)
+})
 test('visible EA tiles distinguish repeats, cooldown, non-repeatable and ambiguous names',()=>{
  const {els,Web,nodes}=fixture()
  const label=els('Repeatable: 2'),tile=els(bronze+'\n0/1 SBCs\nRepeatable: 2',{'.tileHeader h1,h1.tileTitle':[els(bronze)],'.sbc-status-container .repeat':[label]})
@@ -333,6 +413,119 @@ test('distinguish unreadable pack arrivals from unknown outgoing cards',()=>{
  const out=Web.transferRows('Quick Sell')
  assert.ok(out.unknown)
  assert.equal(out.kind,'remove')
+})
+function transfersFixture(screen){
+ const {Web,nodes,els,body}=fixture()
+ const title=els(screen)
+ nodes['h1.title']=[title]
+ const listing=(name,selected=false)=>{
+  const player=els(name)
+  player.className='player item common'
+  const row=els(name,{'.player.item':[player],'.name':[els(name)],'.rating':[els('78')],
+   '.position,.otherPositions':[els('CM')],img:['flags/3','leagues/2','clubs/1'].map(x=>({src:'a/'+x+'.png'}))})
+  row.classList.contains=s=>s==='selected'&&selected
+  return row
+ }
+ const selected=listing('Bought',true),duplicate=listing('Bought'),other=listing('Other')
+ nodes['li.listFUTItem']=[selected,duplicate,other]
+ const track=event=>({screen:event.screen,latest:true,oldReceipt:event.oldReceipt,
+  m:{kind:event.kind,time:Date.now(),keys:event.cards.map(Web.cardKey)}})
+ return {Web,nodes,els,body,title,listing,selected,duplicate,other,track}
+}
+test('market purchases, bids and transfer sales are not sends to the club',()=>{
+ for(const screen of ['Search Results','Transfer Targets','Item Purchased','Purchase Successful']){
+  const {Web}=transfersFixture(screen)
+  for(const label of ['Buy Now','Confirm','Bid','Make Bid','Watch','Won','Purchase Successful'])
+   assert.equal(Web.transferRows(label),null,label)
+  for(const label of ['Quick Sell','List on Transfer Market','Send to Transfer List','Send to SBC Storage'])
+   assert(Web.transferRows(label).ignore,label)
+  for(const label of ['Send All','Send All to Club','Store All','Send Items','Move Remaining Items to Club'])
+   assert(Web.transferRows(label).unknown,label)
+ }
+})
+test('market sends use the selected or directly clicked row and reject ambiguous or unreadable listings',()=>{
+ for(const screen of ['Search Results','Transfer Targets','Items Won']){
+  const {Web,nodes,els,listing,other}=transfersFixture(screen)
+  const send=button=>Web.transferRows('Send to My Club',button)
+  const event=send()
+  assert.equal(event.kind,'add')
+  assert.equal(event.screen,screen)
+  assert.equal(event.cards.length,1)
+  assert.equal(event.cards[0].a,'Bought')
+  assert.equal(event.cards[0].u,false)
+  assert.equal(Web.cardKey(event.cards[0]),'Bought|78|3|2|1|0:')
+  nodes['li.listFUTItem'].push(listing('Another',true))
+  assert(send().unknown)
+  const button=els('Send to My Club')
+  button.closest=s=>s==='li.listFUTItem'?other:null
+  assert.equal(send(button).cards[0].a,'Other')
+  nodes['li.listFUTItem']=[other]
+  assert(send().unknown)
+  const bad=listing('Partial',true)
+  nodes['li.listFUTItem']=[bad]
+  bad.children.img=[]
+  assert(send().unknown)
+  const loan=listing('Loan',true)
+  loan.children['.player.item'][0].className+=' loan'
+  nodes['li.listFUTItem']=[loan]
+  assert(send().unknown)
+ }
+})
+test('market purchase dialog takes priority over background auctions and needs exactly one player',()=>{
+ const {Web,nodes,els,listing}=transfersFixture('Search Results')
+ const button=els('Send to Club'),dialog=listing('Dialog player')
+ dialog.contains=b=>b===button
+ nodes['[role="dialog"],.ut-dialog-view,.ea-dialog-view,.ut-prompt-modal,.ut-popup-view,.ut-modal-view,.dialog-view,.ea-dialog,.ut-dialog']=[dialog]
+ const send=()=>Web.transferRows('Send to Club',button)
+ assert.equal(send().cards[0].a,'Dialog player')
+ dialog.children['.player.item'].push(els('Second'))
+ assert(send().unknown)
+ dialog.children['.player.item']=[]
+ assert(send().unknown)
+})
+test('market confirmation needs a fresh club receipt, even with identical auctions or disappearing rows',()=>{
+ for(const screen of ['Search Results','Transfer Targets']){
+  const {Web,body,nodes,track,duplicate,title}=transfersFixture(screen)
+  const success='Item has been sent to your Club.'
+  body.innerText=screen+'\n'+success
+  const event=Web.transferRows('Send to Club'),t=track(event)
+  assert.equal(event.oldReceipt,success)
+  assert.equal(Web.moved12(t),false)
+  nodes['li.listFUTItem']=[duplicate]
+  assert.equal(Web.moved12(t),false)
+  body.innerText='Item Purchased\nPurchase Successful\nYou have no unassigned items'
+  nodes['li.listFUTItem']=[]
+  assert.equal(Web.moved12(t),false)
+  body.innerText='Item sold\nItem sent to Transfer List'
+  assert.equal(Web.moved12(t),false)
+  nodes['li.listFUTItem']=[duplicate]
+  body.innerText=success
+  assert.equal(Web.moved12(t),true)
+  title.innerText='Transfer List'
+  body.innerText='Player successfully moved to My Club!'
+  assert.equal(Web.moved12(t),true)
+  t.latest=false
+  assert.equal(Web.moved12(t),false)
+  t.latest=true;t.m.time-=11000
+  assert.equal(Web.moved12(t),false)
+  body.innerText='Failed to send item to club.'
+  assert.equal(Web.moved12(t),'failed')
+ }
+})
+test('ambiguous sale in My Club Players cannot be treated as a confirmed outgoing card',()=>{
+ const {Web,nodes,body,track,listing,duplicate,other}=transfersFixture('My Club Players')
+ const t=track(Web.transferRows('List on Transfer Market'))
+ assert.equal(t.m.kind,'remove')
+ nodes['li.listFUTItem'].push(listing('Another',true))
+ assert(Web.transferRows('Quick Sell').unknown)
+ body.innerText='Item listed'
+ nodes['li.listFUTItem']=[duplicate]
+ assert.equal(Web.moved12(t),false)
+ nodes['li.listFUTItem']=[other]
+ body.innerText='Item Purchased'
+ assert.equal(Web.moved12(t),false)
+ body.innerText='Item listed'
+ assert.equal(Web.moved12(t),true)
 })
 test('final submit rejects changed player, wrong club and duplicate submit buttons',()=>{
  const {Web,nodes,q,p,i,rating}=fixture()

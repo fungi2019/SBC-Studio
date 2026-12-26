@@ -104,6 +104,11 @@ function runtimeEnglish(text) {
       ["클럽 변경 · 다시 갱신하세요.","Club changed. Refresh your club."],
       ["클럽 수량 확인 실패","Could not verify the club total"],
       ["최근 입고 목록 열기 실패","Could not open recent acquisitions"],
+      ["최근 입고 반영 · 첫 페이지만","Sync recent arrivals · first page only"],
+      ["최근 입고 반영","Recent arrivals"],
+      ["다른 탭에서 명단 또는 설정이 바뀌었습니다. 웹앱을 새로고침하세요.","Another tab changed your inventory or settings. Reload the Web App."],
+      ["미확인 입고 제외 · 누락된 선수는 최근 입고 반영으로 확인하세요.","Unverified arrivals excluded. Select Sync recent arrivals to check for missing players."],
+      ["조합에 쓰려면 거래 가능 카드도 허용하세요.","Enable Allow tradeable cards to use purchases in squads."],
       ["검색 화면 변경","Search screen changed"],
       ["필터 찾기 실패","Filter not found"],
       ["목록 표시 실패","Could not display the list"],
@@ -198,6 +203,9 @@ function runtimeEnglish(text) {
     ])
     for (const pair of [
       ["구단 DB 갱신","Update clubs"],
+      ["국적·리그·구단 DB 갱신","Update nations, leagues and clubs"],
+      ["동명 구단","Multiple teams with this name"],
+      ["ID 확인 필요","Check the ID"],
       ["구단 DB 이어서 수집","Resume club scan"],
       ["영문 클럽 검색에서 리그별로 수집합니다.","Reads clubs by league from the English search screen."],
       ["수동으로 이어서 수집","Resume scan"],
@@ -469,6 +477,7 @@ function runtimeEnglish(text) {
       ["일반 후보는 추정치로도 표시됩니다. 특수 카드는 확인된 정보만 사용하세요.","Estimates may appear for standard cards. Use verified data for special cards."],
       ["선수 검색 및 목록 관리","Search players and manage inventory"],
       ["이름 또는 오버롤","Name or OVR"],
+      ["영문 선수명·국적·리그·구단 또는 OVR","Player, nation, league, team or OVR"],
       ["저장한 클럽 목록 삭제","Clear saved club list"],
       ["03 스쿼드 계산","03 Build a squad"],
       ["조합 찾기","Find squad"],
@@ -545,6 +554,7 @@ function runtimeEnglish(text) {
       ["장 배치"," placed"]
     ])
     const templates = [
+      [/국적 (\d+) · 리그 (\d+) · 구단 (\d+)/g,'Nations $1 · Leagues $2 · Teams $3'],
       [/(\d+)\/(\d+) 리그 · (\d+)개 구단/g,'Leagues $1/$2 · $3 clubs'],
       [/임대 (\d+)장 · 진화 (\d+)장 보호 \(진행 (\d+), 완료 (\d+)\)/g,'Protected · $1 loans · $2 Evolutions ($3 in progress, $4 complete)'],
       [/보유 일반 카드만 · OVR (\d+) 이하 · 거래 가능 (포함|제외)/g,(_,n,v)=>'Owned standard cards only · Max OVR '+n+' · Tradeable cards '+(v==='포함'?'allowed':'excluded')],

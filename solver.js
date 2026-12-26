@@ -2,29 +2,15 @@
 const Solver=(()=>{
 const {sets,seeds}=typeof module==='undefined'?SBCData:require('./data')
 const key=q=>[q.a,q.r,q.n,q.l,q.c].join('|'),norm=s=>s.trim().normalize('NFC').toLowerCase()
-const clubs=[['22','112172'],['241','457'],['131681','1745'],['1','11']]
+const clubs=[['112172','22'],['241','457'],['131681','1745'],['1','11']]
 const P=x=>Math.max(x,0),cost=q=>q.r<65?1:q.r<75?6:q.r<80?14+(q.r-75)*2:28*(1.6**(q.r-80))
 
-let directory=new Map()
-function setDirectory(data){
- const index=new Map()
- for(const group of Object.values(data?.groups||{})){
-  for(const [name,id] of group.teams||[]){
-   if(!name||!/^\d+$/.test(id))continue
-   const k=norm(name.normalize('NFKC').replace(/['‘]/g,'’').replace(/\s+/g,' '))
-   if(!index.has(k))index.set(k,new Set())
-   index.get(k).add(String(id))
-  }
- }
- directory=index
-}
-function parseChallenge(name,pos,lines){
+const directory=typeof module==='undefined'?SBCDirectory:require('./directory')
+const {setDirectory}=directory
+function parseChallenge(name,pos,lines,icons=new Map()){
  const d={name,group:'현재 화면',dynamic:true,pos,lines,min:45,max:99,chem:0,rating:0,rules:[],errors:[],rule:lines.join(' · ')}
  const quality={bronze:[45,64],silver:[65,74],gold:[75,99]}
  const fields={'league':'l','leagues':'l','clubs':'c','club':'c','nationality':'n','nationalities':'n','nation':'n','nations':'n','countries/regions':'n','country/region':'n','countries':'n'}
- const clubs={'rb leipzig':'22','borussia dortmund':'112172','fc barcelona':'241','real sociedad':'457','milano fc':'131681','como 1907':'1745','arsenal':'1','manchester united':'11','man utd':'11','man united':'11','arsenal fc':'1','barcelona':'241','dortmund':'112172'}
- const nations={england:'14',france:'18',spain:'45',germany:'21',italy:'27',netherlands:'34',portugal:'38',brazil:'54',argentina:'52'}
- const leagues={'premier league':'13','laliga ea sports':'53','bundesliga':'19','serie a enilive':'31','ligue 1 mcdonald’s':'16'}
  let count=null
  for(const raw of lines){
   const line=raw.normalize('NFKC').toLowerCase().replace(/['‘]/g,'’').replace(/\s+:/g,':').replace(/\s+/g,' ').trim()
@@ -61,18 +47,9 @@ function parseChallenge(name,pos,lines){
   else if(/^players? (?:with (?:a )?(?:minimum|min\.?) (?:ovr|rating) (?:of )?|rated )\d{2}(?: or higher|\+)?$/.test(label)&&/minimum|min\.|higher|\+/.test(label))add('above','r',+label.match(/\d+/)[0])
   else if(/^(?:players? (?:with |rated )?)?(?:ovr |ovr min\.? )?\d{2}\+?(?: ovr)?(?: or higher)?(?: rated)?$/.test(label)&&/\+|or higher|min/.test(label))add('above','r',+label.match(/\d+/)[0])
   else{
-   const names=label.replace(/^players? from /,'').replace(/ players?$/,'').split(/ or | \/ /)
-   const mapped=Object.create(null)
-   for(const x of names){
-    const ids=directory.get(x)
-    if(ids?.size===1&&(!Object.hasOwn(clubs,x)||ids.has(clubs[x])))mapped[x]=[...ids][0]
-    else if(ids?.size){
-     if(['Arsenal - Manchester United','FC Barcelona - Real Sociedad','Milano FC v Como 1907','RB Leipzig - Borussia Dortmund'].includes(name)&&ids.has(clubs[x]))mapped[x]=clubs[x]
-    }else if(Object.hasOwn(clubs,x))mapped[x]=clubs[x]
-   }
-   const match=[['c',mapped],['n',nations],['l',leagues]].find(([,map])=>names.every(x=>Object.hasOwn(map,x)))
-   if(match)add('ids',match[0],names.map(x=>match[1][x]))
-   else d.errors.push(raw)
+   const match=directory.resolve(label,name,icons.get(raw))
+   if(match?.field)add('ids',match.field,match.values)
+   else d.errors.push(raw+(match?.error?' · '+match.error:''))
   }
  }
  if(count!==pos.length||!count||count>11||pos.some(p=>!/^([A-Z]{2,4})$/.test(p)))d.errors.push('선수 수와 사용 가능한 칸을 확인하세요')
@@ -214,6 +191,6 @@ function pointChallenge(name,score,lines){
  if(!lines.length)d.errors.push('조건 확인 필요')
  return d
 }
-return {eligible,setDirectory,solve,diagnose,check,key,parseChallenge,pointChallenge,reserves}
+return {eligible,setDirectory,directoryCounts:directory.counts,solve,diagnose,check,key,parseChallenge,pointChallenge,reserves}
 })()
 if(typeof module!=='undefined')module.exports=Solver

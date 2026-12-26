@@ -31,12 +31,13 @@ main{max-height:calc(100vh - 90px)}#main{width:min(440px,calc(100vw - 24px));ove
 @media(max-width:412px){header,.flex{flex-wrap:wrap}#times30{flex-basis:65%!important}}
 </style>
 <button id="abort30" hidden style="width:100%;display:block;background:#803436;border:1px solid #ffb0ac;color:white;font-weight:bold;margin-bottom:5px">반복 중지</button><button id="halt13" hidden style="display:block;width:100%;min-width:148px;background:#803436;color:white;border:1px solid #ffb0ac;padding:10px;font-weight:bold;margin-bottom:5px">클럽 수집 중지</button><button id="chip" hidden>SBC Studio</button><main id="main">
-<header><div><b>RRB &nbsp; / &nbsp; FC 27 &nbsp; · &nbsp; 0.3.4</b><h1>SBC Studio</h1></div><div class="flex"><select aria-label="Language / 언어" id="language31"><option value="en">English</option><option value="ko">한국어</option></select><button id="hide">접기</button></div></header><small id="langNote31">EA 웹앱 언어는 영어로 설정하세요.</small>
+<header><div><b>RRB &nbsp; / &nbsp; FC 27 &nbsp; · &nbsp; 0.3.5</b><h1>SBC Studio</h1></div><div class="flex"><select aria-label="Language / 언어" id="language31"><option value="en">English</option><option value="ko">한국어</option></select><button id="hide">접기</button></div></header><small id="langNote31">EA 웹앱 언어는 영어로 설정하세요.</small>
 <div class="grid"><div>
 <section><div class="flex"><h2 id="count"></h2><button id="scan">클럽 수집</button></div>
+<button class="wide" id="arrivals35" hidden>최근 입고 반영 · 첫 페이지만</button>
 <div id="progress" role="status" style="color:#83f1cb;font-size:13px;margin:5px 0"></div><button class="wide" id="resume" hidden>이어서 수집</button><small id="age"></small><label><input id="active" type="checkbox" checked> 수집 시 활성 스쿼드 보호</label><small id="syncStatus"></small><div id="pending12"></div><details id="history12" hidden><summary>최근 카드 이동</summary><small id="historyRows12" style="white-space:pre-line"></small></details>
 <div class="flex"><button id="list">챌린지 조회</button><button id="demo">연습 모드</button></div>
-<button id="directory" class="wide">구단 DB 수집</button><small id="dbInfo"></small><small id="available"></small></section>
+<button id="directory" class="wide">국적·리그·구단 DB 갱신</button><small id="dbInfo"></small><small id="available"></small></section>
 <section id="batch30" hidden>
 <div class="flex"><b>여러 번 해결</b><small style="text-align:right;color:#ffd38c">보유 카드 자동 제출</small></div>
 <div class="flex"><select id="times30" style="flex:2" aria-label="반복 방식"><option value="count">횟수 지정</option><option value="until">보유 조합 소진까지</option></select><input aria-label="반복 횟수" id="n30" type="number" min="1" step="1" value="3"></div>
@@ -80,7 +81,7 @@ main{max-height:calc(100vh - 90px)}#main{width:min(440px,calc(100vw - 24px));ove
 <small>이름,OVR,국가ID,리그ID,클럽ID,포지션,가격</small>
 <textarea rows="3" id="extra" placeholder="Reitz,77,21,19,112172,CM/CDM,900"></textarea>
 <small>일반 후보는 추정치로도 표시됩니다. 특수 카드는 확인된 정보만 사용하세요.</small></details>
-<details><summary>선수 검색 및 목록 관리</summary><input id="filter" class="wide" placeholder="이름 또는 오버롤"><div id="found"></div><button id="clear">저장한 클럽 목록 삭제</button></details>
+<details><summary>선수 검색 및 목록 관리</summary><input id="filter" class="wide" placeholder="영문 선수명·국적·리그·구단 또는 OVR"><div id="found"></div><button id="clear">저장한 클럽 목록 삭제</button></details>
 </div><div>
 <section><b>03 &nbsp; 스쿼드 계산</b>
 <div class="flex"><button class="primary" id="solve">조합 찾기</button><button id="stop" disabled>중지</button></div>
@@ -125,8 +126,10 @@ Solver.setDirectory(db&&Object.keys(db.groups).length===db.total?db:null)
 function dbStatus(){
  const groups=Object.values(db?.groups||{})
  $('directory').hidden=demo
- $('directory').textContent=!groups.length?'구단 DB 수집':groups.length===db.total?'구단 DB 갱신':'구단 DB 이어서 수집'
- $('dbInfo').textContent=groups.length?groups.length+'/'+db.total+' 리그 · '+groups.reduce((n,g)=>n+g.teams.length,0)+'개 구단':'영문 클럽 검색에서 리그별로 수집합니다.'
+ const partial=db&&groups.length<db.total
+ $('directory').textContent=partial?'구단 DB 이어서 수집':'국적·리그·구단 DB 갱신'
+ const [n,l,c]=Solver.directoryCounts()
+ $('dbInfo').textContent='국적 '+n+' · 리그 '+l+' · 구단 '+c+(partial?' · '+groups.length+'/'+db.total:'')
 }
 const index=()=>Number($('pick').value),pool=()=>demo?seeds.flat():usable12()
 function invalidate(){plan=null;$('plan').replaceChildren();$('place').disabled=true}
@@ -143,6 +146,8 @@ function display(){
   $('age').textContent+=' · 임대 '+a.filter(q=>q.loan).length+'장 · 진화 '+a.filter(q=>q.evo).length+'장 보호 (진행 '+a.filter(q=>q.evo==='progress').length+', 완료 '+a.filter(q=>q.evo==='completed').length+')'
  }
  const issue=demo?'':inventoryIssue()
+ $('arrivals35').hidden=demo||!hasInventory()||!!pending||!!issue
+ $('arrivals35').disabled=busy
  $('syncStatus').textContent=demo?'':issue?issue+' · 전체 갱신을 눌러 명단을 확인하세요.':pending12().length?'미확정 카드는 조합에서 제외 · 실제 결과를 확인하세요.':!hasInventory()?'조합을 찾을 때 클럽을 자동 수집합니다.':saved.change||''
  show12()
  $('history12').hidden=demo||!saved.log12?.length||saved.club!==Web.clubName()
@@ -170,11 +175,13 @@ function row(q,pos,container){
  const e=document.createElement(tag);e.textContent=v
  if(tag==='button')e.onclick=()=>{if(busy)return;$('protect').value=[$('protect').value,q.a].filter(Boolean).join(', ');changed()}
  r.append(e)}
- r.title=(q.at?'조회 '+new Date(q.at).toLocaleString()+' · ':'')+'국가 / 리그 / 클럽 '+[q.n,q.l,q.c].join(' / ');$(container).append(r)
+ const labels=SBCDirectory.labels(q)
+ r.title=(q.at?'조회 '+new Date(q.at).toLocaleString()+' · ':'')+'국가 / 리그 / 클럽 '+[q.n,q.l,q.c].map((id,j)=>labels[j]?labels[j]+' ('+id+')':id).join(' / ');$(container).append(r)
 }
 function search(){
- $('found').replaceChildren();let f=$('filter').value.toLowerCase()
- for(const q of pool().filter(q=>!q.loan&&!q.evo&&!q.special&&(q.a.toLowerCase().includes(f)||String(q.r)===f)).slice(0,20))row(q,q.pos[0],'found')
+ $('found').replaceChildren()
+ const match=SBCDirectory.playerFilter($('filter').value)
+ for(const q of pool().filter(q=>!q.loan&&!q.evo&&!q.special&&match(q)).slice(0,20))row(q,q.pos[0],'found')
 }
 function opts(){
  const catalog=$('extra').value.split(/\n/).filter(x=>x.trim()).map(x=>{
@@ -366,7 +373,7 @@ function checkTransfers12(){
   if(++t.hits>=2&&Date.now()-t.since>=250)settle12(t.m,true)
  }
 }
-function observeAction(label,snap){
+function observeAction(label,snap,button){
  if(!saved.pool||syncing||!saved.club||saved.club!==Web.clubName())return
  if(submitLabel.test(label)){
   const keys=snap?.keys||Web.submittedKeys(saved.pool)
@@ -395,13 +402,14 @@ function observeAction(label,snap){
  if(/^(?:start evolution|claim evolution|complete evolution|change active squad|send to active squad|swap player|quick sell recovery)/i.test(label)){
   dirty('진화·활성 선수 확인 필요');return
  }
- const event=snap?.event||Web.transferRows(label)
+ const event=snap?.event||Web.transferRows(label,button)
+ if(event?.kind==='add'||event?.ignore)for(const t of transfers12)t.latest=false
  if(!event||event.ignore)return
  if(event.unknown){
   if(event.kind==='add'){
    // Incoming cards have never been available to the solver. Omitting an
    // unreadable pack cannot make the existing inventory unsafe.
-   saved.change='미확인 입고 제외 · 저장된 명단 사용 중'
+   saved.change='미확인 입고 제외 · 누락된 선수는 최근 입고 반영으로 확인하세요.'
    persist12()
   }else dirty('클럽에서 나간 카드 확인 필요')
   return
@@ -421,7 +429,9 @@ function observeAction(label,snap){
  }
  if(!selected.size)return
  const m=queue12(event.kind,event.kind==='add'?'클럽 입고':'클럽 이동',[...selected.values()])
- if(!transfers12.some(t=>t.m===m))transfers12.push({m,screen:event.screen||Web.title(),hits:0})
+ transfers12=transfers12.filter(t=>t.m!==m)
+ m.time=Date.now()
+ transfers12.push({m,screen:event.screen||Web.title(),hits:0,latest:true,oldReceipt:event.oldReceipt})
 }
 function watchClub(){
  let pressed=null
@@ -443,12 +453,12 @@ function watchClub(){
    }
    else if(submitLabel.test(label))pressed={el,label,name,keys:Web.submittedKeys(saved.pool),sbc:Web.isSquad12?.(),evidence:evidence12({name})}
    else if(claim12.test(label))pressed={el,label,claim:receipt&&evidence12(receipt).named}
-   else pressed={el,label,event:Web.transferRows(label)}
+   else pressed={el,label,event:Web.transferRows(label,el)}
    return
   }
   const snap=pressed?.el===el&&pressed.label===label?pressed:null
   pressed=null
-  observeAction(snap?.manual?'Submit':label,snap)
+  observeAction(snap?.manual?'Submit':label,snap,el)
  }
  document.addEventListener('pointerdown',captureAction,true)
  document.addEventListener('click',captureAction,true)
@@ -536,11 +546,75 @@ $('directory').onclick=()=>task(async()=>{
   await chrome.storage.local.set({clubDirectory24:data})
   db=structuredClone(data);Solver.setDirectory(Object.keys(db.groups).length===db.total?db:null);dbStatus();previousScreen=candidateScreen=''
  },msg=>{$('progress').textContent=msg})
- $('progress').textContent='구단 수집 완료 · '+$('dbInfo').textContent
+ search();$('progress').textContent='구단 수집 완료 · '+$('dbInfo').textContent
  log('원하는 SBC를 다시 여세요.')
 })
 $('scan').onclick=()=>scanClub(false)
 $('resume').onclick=()=>scanClub(true)
+// A single page can confirm new arrivals only. It says nothing about cards
+// that are absent or about the outcome of an outgoing transfer or submission.
+function mergeArrivals35(page){
+ const moves=pending12()
+ if(moves.some(m=>m.club!==saved.club||!m.keys.length||m.cards.length!==m.keys.length||
+    m.cards.some((q,i)=>Web.cardKey(q)!==m.keys[i])))throw Error('선수 이동 보류 내역을 먼저 확인하세요.')
+ const held=moves.flatMap(m=>m.cards.map(q=>({m,q})))
+ const added=[],confirmed=new Set()
+ for(const q of page){
+  if(!q.a||!q.r||!q.n||!q.l||!q.c||!q.pos?.length||q.loan||q.evo||q.incomplete||
+     typeof q.u!=='boolean'||typeof q.special!=='boolean')continue
+  // A partial badge, loan or other edition may share this identity.
+  const match=v=>v.a?.normalize('NFC')===q.a.normalize('NFC')&&+v.r===+q.r&&
+     ['n','l','c'].every(k=>!v[k]||String(v[k])===String(q[k]))
+  if(saved.pool.some(match)||page.filter(match).length!==1)continue
+  const waiting=held.filter(v=>match(v.q))
+  if(waiting.length){
+   const {m,q:v}=waiting[0]
+   if(waiting.length!==1||m.kind!=='add'||Web.cardKey(v)!==Web.cardKey(q)||v.u!==q.u||
+      v.special!==q.special||v.pos?.[0]!==q.pos[0]||v.incomplete||v.active&&!q.active)continue
+   confirmed.add(v)
+  }
+  added.push(q)
+ }
+ const moves12=moves.flatMap(m=>{
+  if(m.kind!=='add'||!m.cards.some(q=>confirmed.has(q)))return [m]
+  const cards=m.cards.filter(q=>!confirmed.has(q))
+  return cards.length?[{...m,cards,keys:cards.map(Web.cardKey)}]:[]
+ })
+ return {added,moves12}
+}
+$('arrivals35').onclick=()=>task(async()=>{
+ const club=saved.club,version=revision
+ const guard=()=>{
+  if(stop||version!==revision)throw Error('갱신 중지')
+  if(demo||!hasInventory()||inventoryIssue()||Web.pending())throw Error('먼저 클럽을 갱신하세요.')
+  if(!club||Web.clubName()!==club)throw Error('클럽 변경 감지')
+ }
+ guard()
+ syncing=true;scanning=true;invalidate()
+ try{
+  const page=await Web.recentCards(club,log,$('active').checked||saved.hasActiveScan)
+  guard()
+  const {added,moves12}=mergeArrivals35(page)
+  const change='최근 입고 반영 · 추가 '+added.length+'장'
+  const hint=added.some(q=>!q.u)&&!$('trade').checked?' · 조합에 쓰려면 거래 가능 카드도 허용하세요.':''
+  if(added.length){
+   const current=await readStudio()
+   guard()
+   const canonical=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x)
+   if(canonical(current)!==canonical(saved))throw Error('다른 탭에서 명단 또는 설정이 바뀌었습니다. 웹앱을 새로고침하세요.')
+   const date=new Date().toLocaleString(language31.locale())
+   const log12=[{text:change,at:date,names:added.map(q=>q.a+' '+q.r)},...(saved.log12||[])].slice(0,10)
+   const next={...saved,pool:[...saved.pool,...added].sort((a,b)=>a.r-b.r),moves12,date,change,log12}
+   await chrome.storage.local.set({studio:next})
+   saved=next;revision++
+   // A receipt for an old batch cannot settle just its remaining rows.
+   transfers12=transfers12.filter(t=>moves12.includes(t.m))
+   search();$('results25')?.replaceChildren?.()
+   $('status25').textContent='선수 변동 · 추천을 다시 계산하세요.'
+  }
+  log(change+hint)
+ }finally{syncing=false}
+})
 $('list').onclick=()=>task(async()=>{invalidate();let a=await Web.challenges();$('available').textContent='현재 화면 · '+a.join(' / ');for(let e of $('pick').options)e.disabled=!a.includes(sets[e.value].group)
  let first=[...$('pick').options].find(e=>!e.disabled);if(first)$('pick').value=first.value
  log('목록 밖의 SBC는 웹앱에서 직접 열면 자동 인식합니다.')})
