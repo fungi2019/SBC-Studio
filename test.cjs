@@ -54,6 +54,9 @@ async function studio(o={}){
   if(o.fail)throw Error('unknown')
   if(!o.stale)left[current.name]--
  },finish30:async()=>{current=null}})
+ let packs
+ const panel=vm.runInContext('PackPanel',ctx),mount=panel.mount
+ panel.mount=env=>{packs=env;mount(env)}
  const api=await vm.runInContext(ui,ctx)
  async function wait(){
   for(let i=0;i<1500&&api.busy();i++)await pause(5)
@@ -67,8 +70,42 @@ async function studio(o={}){
   await field('solve').onclick()
   return field('plan').options.length
  }
- return {store,calls,exchanges,field,api,Web,Solver,login,manual,solve,info:()=>field('info30').textContent}
+ return {store,calls,exchanges,field,api,Web,Solver,login,manual,solve,packs,info:()=>field('info30').textContent}
 }
+test('pack arrivals are idempotent, and a point SBC debits only the confirmed existing club copy',async()=>{
+ const {store,packs}=await studio()
+ const count=store.studio.pool.length
+ const player={a:'Test',r:81,n:'4',l:'7',c:'9',pos:['CB'],special:false,u:true}
+ await packs.arrive(player)
+ await packs.arrive({...player})
+ assert.equal(store.studio.pool.length,count+1)
+ const newCopy={...player,u:false}
+ const old=packs.existing(newCopy,true)
+ assert.equal(old.u,true)
+ const m=await packs.hold(old,'Exact point SBC')
+ assert.equal(store.studio.moves12[0].name,'Exact point SBC')
+ assert.equal(store.studio.pool.length,count+1)
+ assert.equal(packs.existing(newCopy,true),null)
+ await packs.consume(m)
+ assert.equal(store.studio.pool.length,count)
+ assert.equal(store.studio.moves12.length,0)
+ await packs.arrive(newCopy)
+ assert.equal(store.studio.pool.length,count+1)
+ assert.equal(packs.existing(newCopy,false).u,false)
+})
+test('pack inventory does not create a partial club, merge across tabs, or debit a different card',async()=>{
+ const q={a:'New',r:82,n:'4',l:'7',c:'9',pos:['CB'],special:false,u:false}
+ const empty=await studio({setup:s=>{delete s.pool}})
+ await empty.packs.arrive(q)
+ assert.equal(empty.store.studio.pool,undefined)
+ assert.equal(empty.packs.existing(q,true),null)
+ const {store,packs}=await studio()
+ const before=structuredClone(store.studio.pool)
+ assert.equal(packs.existing({...before[0],pos:['GK']},true),null)
+ store.studio.date='Changed elsewhere'
+ await assert.rejects(packs.arrive(q))
+ assert.deepEqual(store.studio.pool,before)
+})
 test('team picker blocks an unresolved rule, shows separate counts, and clears a plan on switch',async()=>{
  const {Web,Solver,field,solve,exchanges}=await studio({setup:s=>{
   const build=(a,c,l,u=true)=>({a,c,l,n:'14',r:78,u,pos:['ST']})
@@ -337,7 +374,7 @@ test('a completed scan does not retry a submission with an unknown outcome',asyn
  assert.equal(exchanges.length,1)
 })
 test('manifest scripts load, exact Repeatable label and fail-closed limits',()=>{
- assert.equal(data.version,'0.3.6')
+ assert.equal(data.version,'0.3.7')
  assert.deepEqual(R.daily,['Daily Bronze Upgrade','Daily Silver Upgrade'])
  assert.equal(R.remaining('Repeatable: 0',true),0)
  assert.equal(R.remaining('Repeatable: 2'),2)

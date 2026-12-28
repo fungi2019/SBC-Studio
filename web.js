@@ -656,7 +656,7 @@ async function direct26(q){
  input.dispatchEvent(new Event('input',{bubbles:true}))
  input.dispatchEvent(new KeyboardEvent('keyup',{key:q.a.slice(-1),bubbles:true}))
  const end=Date.now()+2500
- let selected=null
+ let selected=null,empty=0
  while(Date.now()<end){
   guard()
   if(!visible(input)||input.value!==q.a)throw Error('선수 검색 화면 변경 · 중지')
@@ -666,6 +666,9 @@ async function direct26(q){
    selected=candidate26(q,choices())
    break
   }
+  if(list('.playerResultsEmpty',box).some(e=>/^no results found[.!]?$/i.test(clean(e.innerText)))){
+   if(++empty>=3)break
+  }else empty=0
   await sleep(100)
  }
  if(!selected){input.blur();return false}
@@ -678,30 +681,95 @@ async function direct26(q){
 }
 const resultRows=()=>list('li.listFUTItem').filter(e=>!e.closest('.ut-pinned-item')).map(e=>[e,card(e)]).filter(x=>x[1])
 const same26=(q,v)=>Solver.key(v)===Solver.key(q)&&!!v.special===!!q.special&&!v.evo&&!v.loan&&v.u===q.u
+// Restrict edits to the SBC My Club form. Never infer OVR from unrelated
+// pairs such as min/max price, or from a filter's row number.
+function ratingFields37(){
+ const forms=list('.ut-club-search-filters-view.sbc')
+ if(forms.length!==1||clean(searchRows()[0]?.innerText||'')!=='My Club')return null
+ const labelsFor=e=>list('.titles label',e).map(label=>clean(label.innerText).toLowerCase())
+ const controls=list('.ut-double-range-control',forms[0]).filter(e=>labelsFor(e).includes('min ovr'))
+ if(controls.length!==1)return null
+ const control=controls[0],labels=labelsFor(control)
+ const numbers=list('input.ut-number-input-control',control)
+ if(numbers.length!==2||labels.length!==2||!labels.includes('max ovr'))return null
+ if(labels[0]==='max ovr')numbers.reverse()
+ const sliders=['min','max'].map(side=>control.querySelector('input[type="range"].'+side))
+ if(sliders.some(e=>!e||+e.min!==45||+e.max!==99))return null
+ if([...numbers,...sliders].some(e=>e.disabled||e.readOnly||e.closest('.disabled,[aria-disabled="true"]')))return null
+ return {numbers,sliders}
+}
+function ratingSet37(input,value){
+ guard()
+ input.focus({preventScroll:true})
+ input.value=String(value)
+ input.dispatchEvent(new Event('input',{bubbles:true}))
+ input.dispatchEvent(new Event('change',{bubbles:true}))
+ if(input.type!=='range')input.dispatchEvent(new KeyboardEvent('keyup',{key:input.value.slice(-1),bubbles:true}))
+ input.blur()
+}
+function ratingPair37(fields=ratingFields37()){
+ if(!fields||nameInput()?.value)return null
+ const values=fields.sliders.map(e=>Number(e.value))
+ // At the two natural endpoints the corresponding text box may show “Any”.
+ return fields.numbers.every((el,i)=>(el.value===''?(i?99:45):Number(el.value))===values[i]&&
+  el.validity?.valid!==false&&el.getAttribute('aria-invalid')!=='true')?values:null
+}
+async function prepareRating37(q){
+ const r=q.r
+ if(q.totw||q.special||!Number.isInteger(r)||r<45||r>99)return null
+ await press('Reset','button')
+ await clearPosition()
+ if(nameInput()?.value||!ratingFields37())return null
+ // Prefer an exact rating; also accept a one-point range if the UI enforces a gap.
+ const limits=[[r,r]]
+ if(r>45)limits.push([r-1,r])
+ if(r<99)limits.push([r,r+1])
+ for(const values of limits){
+  for(let i=0;i<2;i++){
+   guard()
+   const fields=ratingFields37()
+   if(!fields||nameInput()?.value)return null
+   if(ratingPair37(fields)?.[i]===values[i])continue
+   ratingSet37(fields.numbers[i],values[i])
+   await sleep(80)
+   const slider=ratingFields37()?.sliders[i]
+   if(!slider||nameInput()?.value)return null
+   if(Number(slider.value)!==values[i]&&visible(slider)){
+    ratingSet37(slider,values[i])
+    await sleep(80)
+   }
+  }
+  guard()
+  const actual=ratingPair37(),search=exact('Search','button')
+  if(actual&&search&&!search.disabled&&!search.classList.contains('disabled')&&
+     limits.some(([lo,hi])=>lo===actual[0]&&hi===actual[1]))return actual
+ }
+ return null
+}
+async function returnToSearch37(q){
+ guard()
+ if(exact('Search','button')&&searchRows().length)return
+ const nav=list('.ut-navigation-bar-view').filter(e=>clean(e.innerText)==='Club Search')
+ const back=nav.length===1&&list('button.ut-navigation-button-control',nav[0])[0]
+ if(!back)throw Error(q.a+' 검색 결과 확인 실패 · 검색 화면을 다시 여세요.')
+ await tap(back)
+ await until(()=>exact('Search','button')&&searchRows().length,'클럽 검색 복귀 실패')
+}
 async function locate26(q,log){
  if(await direct26(q)){
   log(q.a+' '+q.r+' · 이름 검색')
   await press('Search','button')
-  const end=Date.now()+3600
-  while(Date.now()<end){
-   guard()
-   const rows=resultRows()
-   if(rows.length){
-    const hit=rows.filter(([,v])=>same26(q,v))
-    if(hit.length===1)return hit[0][0]
-    if(hit.length>1)throw Error(q.a+' 동일 카드 여러 장 · 직접 확인하세요.')
-    break
-   }
-   await sleep(120)
-  }
-  guard()
-  if(!exact('Search','button')){
-   const nav=list('.ut-navigation-bar-view').filter(e=>clean(e.innerText)==='Club Search')
-   const back=nav.length===1&&list('button.ut-navigation-button-control',nav[0])[0]
-   if(!back)throw Error(q.a+' 검색 결과 확인 실패 · 검색 화면을 다시 여세요.')
-   await tap(back)
-   await until(()=>exact('Search','button'),'클럽 검색 복귀 실패')
-  }
+  const hit=await findPlayer(q,'name')
+  if(hit)return hit
+  await returnToSearch37(q)
+ }
+ const range=await prepareRating37(q)
+ if(range){
+  log(q.a+' '+q.r+' · OVR 범위 검색 '+range.join('–'))
+  await press('Search','button')
+  const hit=await findPlayer(q,'ovr',range)
+  if(hit)return hit
+  await returnToSearch37(q)
  }
  log(q.a+' '+q.r+' · 등급 검색')
  await prepareCardSearch(q)
@@ -710,15 +778,31 @@ async function locate26(q,log){
  return findPlayer(q)
 }
 
-async function findPlayer(q){
+async function findPlayer(q,mode='tier',range){
  let last=''
- for(let j=0;j<80;j++){
- let rows=await until(()=>{let a=resultRows();return a.length&&signature(a.map(x=>x[1]))!==last&&a},q.a+' 검색 실패')
- const found=rows.filter(([,v])=>same26(q,v))
- if(found.length===1)return found[0][0]
- if(found.length>1||!next())break
- last=signature(rows.map(x=>x[1]));await tap(next())
+ const limit=mode==='name'?1:80
+ for(let j=0;j<limit;j++){
+  const end=Date.now()+(mode==='name'?3600:6500)
+  let rows=null,empty=0
+  while(Date.now()<end){
+   guard()
+   const a=resultRows()
+   if(a.length&&signature(a.map(x=>x[1]))!==last){rows=a;break}
+   if(!a.length&&/^(?:no results found|no items found|no players found|no results matching.*)[.!]?$/im.test(document.body.innerText)){
+    if(++empty>=3)break
+   }else empty=0
+   await sleep(120)
+  }
+  if(!rows)break
+  const found=rows.filter(([,v])=>same26(q,v))
+  if(found.length===1)return found[0][0]
+  if(found.length>1)throw Error(q.a+' 동일 카드 여러 장 · 직접 확인하세요.')
+  // If the host discarded our OVR filters, do not walk an unfiltered list.
+  if(range&&rows.some(([,v])=>v.r<range[0]||v.r>range[1]))break
+  if(j+1===limit||!next())break
+  last=signature(rows.map(x=>x[1]));await tap(next())
  }
+ if(mode!=='tier')return null
  throw Error(q.a+' 일치 카드 없음 · 필터 및 보유 상태를 확인하세요.')
 }
 

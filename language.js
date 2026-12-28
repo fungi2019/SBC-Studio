@@ -31,7 +31,7 @@ const StudioLanguage=(()=>{
     return
    }
    if(node.nodeType===1){
-    if(node.matches('style,script,textarea,[contenteditable],#language31,.result strong'))return
+    if(node.matches('style,script,textarea,[contenteditable],#language31,.result strong,#packs37'))return
     const attrs=originals.get(node)||{}
     for(const name of ['placeholder','aria-label','title','alt']){
      if(!node.hasAttribute(name))continue
@@ -60,8 +60,8 @@ const StudioLanguage=(()=>{
   if(typeof MutationObserver!=='undefined'){
    const observer=new MutationObserver(records=>{
     for(const r of records){
-     if(r.target.parentElement?.closest('[contenteditable],textarea,#language31,.result strong')||
-        r.target.nodeType===1&&r.target.closest('[contenteditable],textarea,#language31,.result strong'))continue
+     if(r.target.parentElement?.closest('[contenteditable],textarea,#language31,.result strong,#packs37')||
+        r.target.nodeType===1&&r.target.closest('[contenteditable],textarea,#language31,.result strong,#packs37'))continue
      if(r.type==='childList'){for(const n of r.addedNodes)render(n)}
      else render(r.target)
     }

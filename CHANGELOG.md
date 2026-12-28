@@ -1,5 +1,12 @@
 # Changes
 
+## 0.3.7 · 2026-12-28
+
+- If the Web App cannot find a regular player by name, placement now tries the exact OVR or a one-point range before scanning by quality. It still checks the intended card.
+- Added owned pack opening and Unassigned item sorting. Tradeable players can follow separate rules above and below a user-defined threshold. The threshold itself belongs to the upper group. Both groups default to Club. Automatic quick selling requires consent for each run and a positive coin value. Sending a card to the Transfer List does not list it for sale.
+- Untradeable duplicates go to SBC Storage. For a third copy or a full Transfer List, review the available options. You can choose a specific point SBC and confirm one eligible card. Unclear results stop the run for review.
+- In the Web App, a manual search with no position filter and both OVR limits set to 73 returned six cards, all rated 73. Live checks also involved opening two reward packs manually and sorting tradeable items from a gold pack. Automated flows were tested with simulated screens. No live quick sell or SBC submission was performed in these tests.
+
 ## 0.3.6 · 2026-12-26
 
 - Added a team selector to the English and Korean panels when a club name maps to multiple IDs. The selector displays the side where known, league and club ID. The selected club and other clubs in the same requirement show their card counts.

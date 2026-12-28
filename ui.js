@@ -35,13 +35,14 @@ main{max-height:calc(100vh - 90px)}#main{width:min(440px,calc(100vw - 24px));ove
 @media(max-width:412px){header,.flex{flex-wrap:wrap}#times30{flex-basis:65%!important}}
 </style>
 <button id="abort30" hidden style="width:100%;display:block;background:#803436;border:1px solid #ffb0ac;color:white;font-weight:bold;margin-bottom:5px">반복 중지</button><button id="halt13" hidden style="display:block;width:100%;min-width:148px;background:#803436;color:white;border:1px solid #ffb0ac;padding:10px;font-weight:bold;margin-bottom:5px">클럽 수집 중지</button><button id="chip" hidden>SBC Studio</button><main id="main">
-<header><div><b>RRB &nbsp; / &nbsp; FC 27 &nbsp; · &nbsp; 0.3.6</b><h1>SBC Studio</h1></div><div class="flex"><select aria-label="Language / 언어" id="language31"><option value="en">English</option><option value="ko">한국어</option></select><button id="hide">접기</button></div></header><small id="langNote31">EA 웹앱 언어는 영어로 설정하세요.</small>
+<header><div><b>RRB &nbsp; / &nbsp; FC 27 &nbsp; · &nbsp; 0.3.7</b><h1>SBC Studio</h1></div><div class="flex"><select aria-label="Language / 언어" id="language31"><option value="en">English</option><option value="ko">한국어</option></select><button id="hide">접기</button></div></header><small id="langNote31">EA 웹앱 언어는 영어로 설정하세요.</small>
 <div class="grid"><div>
 <section><div class="flex"><h2 id="count"></h2><button id="scan">클럽 수집</button></div>
 <button class="wide" id="arrivals35" hidden>최근 입고 반영 · 첫 페이지만</button>
 <div id="progress" role="status" style="color:#83f1cb;font-size:13px;margin:5px 0"></div><button class="wide" id="resume" hidden>이어서 수집</button><small id="age"></small><label><input id="active" type="checkbox" checked> 수집 시 활성 스쿼드 보호</label><small id="syncStatus"></small><div id="pending12"></div><details id="history12" hidden><summary>최근 카드 이동</summary><small id="historyRows12" style="white-space:pre-line"></small></details>
 <div class="flex"><button id="list">챌린지 조회</button><button id="demo">연습 모드</button></div>
 <button id="directory" class="wide">국적·리그·구단 DB 갱신</button><small id="dbInfo"></small><small id="available"></small></section>
+<details id="packs37" hidden></details>
 <section id="batch30" hidden>
 <div class="flex"><b>여러 번 해결</b><small style="text-align:right;color:#ffd38c">보유 카드 자동 제출</small></div>
 <div class="flex"><select id="times30" style="flex:2" aria-label="반복 방식"><option value="count">횟수 지정</option><option value="until">보유 조합 소진까지</option></select><input aria-label="반복 횟수" id="n30" type="number" min="1" step="1" value="3"></div>
@@ -185,6 +186,7 @@ function displayClubs(d){
  wrap.append(summary)
 }
 function display(){
+ if(live)$('packs37').hidden=demo
  const pending=live&&!demo&&Web.pending()
  dbStatus();$('resume').hidden=!pending
  $('resume').disabled=busy||!pending
@@ -247,10 +249,10 @@ function opts(){
 }
 function changed(){
  invalidate();display();log('조건을 반영하려면 조합 찾기를 누르세요.')
- if(!demo){saved.fields={};for(let e of root.querySelectorAll('input:not(#filter):not(#login30):not(#n30),textarea'))saved.fields[e.id]=e.type==='checkbox'?e.checked:e.value;save()}
+ if(!demo){saved.fields={};for(let e of root.querySelectorAll('input:not(#filter):not(#login30):not(#n30):not([data-pack]),textarea'))saved.fields[e.id]=e.type==='checkbox'?e.checked:e.value;save()}
 }
 function loadFields(){
- for(let e of root.querySelectorAll('input:not(#filter):not(#login30):not(#n30),textarea')){
+ for(let e of root.querySelectorAll('input:not(#filter):not(#login30):not(#n30):not([data-pack]),textarea')){
  const v=demo?undefined:saved.fields?.[e.id]
  if(e.type==='checkbox')e.checked=e.id==='totw'?false:v??e.defaultChecked;else e.value=v??e.defaultValue
  e.oninput=changed
@@ -1174,7 +1176,60 @@ if(live){
  }
 }
 
-if(live){watchClub();setInterval(tick25,650)}else $('solve').click()
+// Synthetic pack moves are deliberately excluded from the trusted manual-click
+// watcher. Only merge a positively confirmed arrival into a known club.
+function mountPacks37(){
+ const inClub=()=>!!saved.club&&saved.club===Web.clubName()&&Array.isArray(saved.pool)&&saved.inventoryVersion===4
+ const canonical=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?
+  Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x)
+ async function current(){
+  const data=await readStudio()
+  if(!inClub()||canonical(data)!==canonical(saved))throw Error(language31.translate('다른 탭에서 명단 또는 설정이 바뀌었습니다. 웹앱을 새로고침하세요.'))
+ }
+ async function arrive(q){
+  if(!inClub()||saved.dirty||Web.pending())return
+  const {added,moves12}=mergeArrivals35([q])
+  if(!added.length)return
+  await current()
+  const date=new Date().toLocaleString(language31.locale())
+  const change='최근 입고 반영 · 추가 1장'
+  const log12=[{text:change,at:date,names:[q.a+' '+q.r]},...(saved.log12||[])].slice(0,10)
+  const next={...saved,pool:[...saved.pool,q].sort((a,b)=>a.r-b.r),moves12,date,change,log12}
+  await chrome.storage.local.set({studio:next})
+  saved=next;revision++;invalidate();Web.discard()
+  transfers12=transfers12.filter(t=>moves12.includes(t.m))
+  search();$('results25')?.replaceChildren?.()
+ }
+ function existing(q,duplicate){
+  if(!inClub())return !duplicate&&!hasInventory()?q:null
+  if(inventoryIssue()||pending12().length||Web.pending())return null
+  const matches=saved.pool.filter(p=>Web.cardKey(p)===Web.cardKey(q))
+  const p=matches[0]
+  if(matches.length!==1||p.special!==q.special||p.pos?.[0]!==q.pos?.[0]||
+     (!duplicate&&p.u!==q.u)||typeof p.rare==='boolean'&&p.rare!==q.rare||
+     p.faceId&&q.faceId&&String(p.faceId)!==String(q.faceId))return null
+  return p
+ }
+ async function hold(card,name){
+  if(!inClub()&&!hasInventory())return null
+  await current()
+  if(!saved.pool.includes(card)||pending12().length||inventoryIssue()||Web.pending())throw Error(language31.translate('먼저 클럽을 갱신하세요.'))
+  const m={kind:'sbc',name,club:saved.club,keys:[Web.cardKey(card)],cards:[card],time:Date.now()}
+  saved.moves12=[m]
+  saved.change=name+' · 1장 결과 확인 중'
+  revision++;invalidate();Web.discard();await save()
+  return m
+ }
+ async function consume(m){
+  await current()
+  settle12(m,true,true)
+  if(saved.dirty||pending12().includes(m))throw Error(language31.translate('먼저 클럽을 갱신하세요.'))
+  await save()
+ }
+ PackPanel.mount({$,host,language31,task,arrive,existing,hold,consume,
+  unavailable:()=>busy||demo,stopped:()=>stop||demo,stop:()=>$('stop').click()})
+}
+if(live){mountPacks37();watchClub();setInterval(tick25,650)}else $('solve').click()
 })()
 
 
