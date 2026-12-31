@@ -32,7 +32,12 @@ class Node {
  querySelectorAll(s){return this.descendants.filter(n=>n.matches(s))}
  querySelector(s){return this.querySelectorAll(s)[0]}
  remove(){this.parentElement.children=this.parentElement.children.filter(n=>n!==this)}
- click(){this.onClick?.()}
+ scrollIntoView(){this.scrolled=true}
+ getBoundingClientRect(){return {left:480,top:426,width:512,height:48}}
+ dispatchEvent(e){
+  ;(this.events??=[]).push(e)
+  if(e.type==='click')this.onClick?.()
+ }
 }
 const el=(...args)=>new Node(...args)
 const button=(text,fn)=>Object.assign(el('button','',text),{onClick:fn})
@@ -47,7 +52,8 @@ function fixture(onDelay=()=>{}){
  let club='RRB',active=true
  const calls=[]
  const Web={clubName:()=>club}
- const ctx={document,Web,setTimeout:(fn,delay)=>setImmediate(()=>{onDelay(delay);fn()}),getComputedStyle:()=>({visibility:'visible'})}
+ const ctx={document,Web,window:{},MouseEvent:class{constructor(type,opts){Object.assign(this,{type},opts)}},
+  setTimeout:(fn,delay)=>setImmediate(()=>{onDelay(delay);fn()}),getComputedStyle:()=>({visibility:'visible'})}
  const api=vm.runInNewContext(source,ctx).create({owner:club,guard:()=>active,lang:'en'})
  const view=(name,...children)=>{body.children=[];body.put(el('h1','title',name),...children)}
  const done=()=>view('Unassigned',el('h2','','You have no unassigned items.'))
@@ -64,6 +70,32 @@ function fixture(onDelay=()=>{}){
  }
  return {api,body,view,calls,done,store,panel,inspect,stop:()=>active=false,change:()=>club='Another'}
 }
+
+test('Large Bronze Players Pack needs one real press sequence and a single opening',async()=>{
+ const {api,store,calls}=fixture()
+ const b=store(false,'Large Bronze Players Pack'),open=b.onClick
+ b.text='Open';b.className='currency primary'
+ b.onClick=()=>{}
+ const dispatch=b.dispatchEvent.bind(b)
+ b.dispatchEvent=e=>{
+  dispatch(e)
+  if(e.type==='mouseup'&&b.events[0].type==='mousedown'&&b.events[0].buttons===1){
+   open();b.isConnected=false
+  }
+ }
+ const result=await api.open(api.state().packs[0])
+ assert.equal(result.screen,'items')
+ assert(b.scrolled)
+ assert.deepEqual(b.events.map(e=>[e.type,e.buttons,e.clientX,e.clientY]),[['mousedown',1,736,450],['mouseup',0,736,450]])
+ assert.deepEqual(calls,['Large Bronze Players Pack'])
+})
+test('the same My Packs after a timeout is reported without issuing a second press',async()=>{
+ const {api,store}=fixture()
+ const b=store(false,'Large Bronze Players Pack')
+ b.onClick=()=>{}
+ await assert.rejects(api.open(api.state().packs[0]),{code:'unchanged'})
+ assert.deepEqual(b.events.map(e=>e.type),['mousedown','mouseup','click'])
+})
 
 test('only open owned packs, never store offers, player picks, previews or priced buttons',async()=>{
  const {api,calls,store}=fixture()

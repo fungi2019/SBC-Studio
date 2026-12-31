@@ -38,7 +38,8 @@ const protectedRow=e=>!!(evolution(e)||e.querySelector('.loan'))
 function card(e){
  const x=list('.name',e).find(x=>x.innerText.trim()),r=Number(e.querySelector('.rating')?.innerText),cls=e.querySelector('.player.item')?.className||''
  const q={evo:evolution(e),a:x?.innerText.trim(),r,pos:[...e.querySelectorAll('.position,.otherPositions')].map(x=>x.innerText.trim()).filter(p=>/^[A-Z]{2,4}$/.test(p)),u:!!x?.classList.contains('untradeable'),special:!cls.includes('common')||cls.includes('special'),loan:cls.includes('loan'),...ids(e)}
- if(q.a&&q.r&&q.c&&q.l&&q.n&&q.pos.length)return q
+ q.loan ||= !!e.querySelector('.loan')
+ if(q.a&&q.r&&q.c&&q.l&&q.n&&q.pos.length)return typeof Protection==='undefined'?q:Protection.read(e,q)
 }
 const getRows=()=>list('li.listFUTItem').map(card).filter(Boolean)
 const next=()=>list('button').find(e=>clean(e.innerText)==='Next'&&!e.disabled&&!e.classList.contains('disabled'))
@@ -64,7 +65,8 @@ function readClubRow(e){
  const a=list('.name',e).find(x=>x.innerText.trim())?.innerText.trim()
  const r=Number(e.querySelector('.rating')?.innerText)
  if(!a||!r)return null
- return {a,r,evo:evolution(e),...ids(e),pos:[],special:true,loan:!!e.querySelector('.loan'),u:false,incomplete:true}
+ const q={a,r,evo:evolution(e),...ids(e),pos:[],special:true,loan:!!e.querySelector('.loan'),u:false,incomplete:true}
+ return typeof Protection==='undefined'?q:Protection.read(e,q)
 }
 
 const variant=q=>[+!!q.loan,q.evo||''].join(':')
@@ -87,6 +89,15 @@ function merge(cp,data){
   if(q.incomplete)cp.partial=true
   if(!old||old.incomplete&&!q.incomplete)cp.cards.set(key,q)
   else if(!q.incomplete){
+   // A recovery pass can be the first one to obtain Player Bio for this row.
+   if(q.bioLabel&&!old.bioLabel&&typeof Protection!=='undefined'&&
+      data.filter(v=>cardKey(v)===key).length===1){
+    const updated=Protection.bioUpdate(old,q)
+    if(updated){
+     old=updated
+     cp.cards.set(key,old)
+    }
+   }
    old.loan ||= q.loan
    old.special ||= q.special
    old.u &&= q.u
@@ -96,8 +107,9 @@ function merge(cp,data){
 }
 
 function clubRows(){
- const rows=list('.paginated li.listFUTItem')
- return rows.length?rows:list('li.listFUTItem')
+ const unpinned=e=>!e.closest?.('.ut-player-bio-view,.ut-bio-view')
+ const rows=list('.paginated li.listFUTItem').filter(unpinned)
+ return rows.length?rows:list('li.listFUTItem').filter(unpinned)
 }
 function clubTotal(){
  const n=document.body.innerText.match(/Players\s*([\d,]+)\s*Items?\b/i)
@@ -114,13 +126,27 @@ function snapshotPage(){
 
 
 class ScanDelay extends Error {}
+const inBand=(q,[lo,hi])=>Number.isInteger(q.r)&&q.r>=lo&&q.r<=hi
+const emptyClub=()=>!clubRows().length&&!next()&&!previous()&&
+ /^(?:no results found|no items found|no players found|no results matching.*)[.!]?$/im.test(document.body.innerText)
 async function readPage(cp,log,from,timing){
  let first=null,changes=0,order=null
- let last='',stable=0,reason='',peak=0
+ let last='',stable=0,reason='',peak=0,empty=0,outside=0
  for(let tick=0;tick<150;tick++){
   checkContext(cp)
   const info=snapshotPage()
   reason=info.reason
+  if(cp.band){
+   // The previous range can briefly remain visible while EA changes pages.
+   // Neither an old row nor an empty spinner may complete a new range.
+   if(reason&&!from&&cp.page===1&&!cp.cards.size&&emptyClub()){
+    if(++empty>=8)return {data:[],keys:new Set(),more:false,missing:0,sig:'[]'}
+   }else empty=0
+   if(info.data?.some(q=>!inBand(q,cp.band))){
+    if(++outside>=25)throw Error('OVR 범위를 벗어난 검색 결과')
+    reason='화면 전환 대기'
+   }else outside=0
+  }
   let shifted=false
   if(!reason&&from){
    const common=info.data.filter(q=>from.keys.has(cardKey(q))).length
@@ -148,9 +174,19 @@ async function readPage(cp,log,from,timing){
    if(!more||info.data.some(q=>q.incomplete))wait=10
    if(shifted)wait=16
    if(info.missing)wait=20
-   if(endCheck)wait=40
+   if(endCheck)wait=cp.band&&info.data.length+info.missing<20&&!info.missing?20:40
    if(short)wait=50
    if(stable>=wait){
+    const probe=cp.scoreProbe
+    if(!info.missing&&typeof Bio40!=='undefined'&&typeof Protection!=='undefined'&&
+       info.data.some(q=>probe?probe.targets.has(cardKey(q)):q.special&&!q.evo&&!q.loan)&&
+       !list('li.listFUTItem.has-auction-data').length&&!list('button.icon-transfer.selected').length){
+     const owner=checkpoint?.part===cp?checkpoint:cp
+     await Bio40.enrich(info.data,owner,{list,log,tap,sleep,rows:clubRows,key:cardKey,read:readClubRow,protection:Protection,
+      check:()=>checkContext(cp),guard:()=>{guard();if(clubName()!==cp.club)throw Error('클럽 변경 감지')}})
+     checkContext(cp)
+     if(more!==!!next()){stable=0;last='';continue}
+    }
     return {...info,keys:new Set(info.data.map(cardKey)),more,short,first,changes,peak,order}
    }
    reason=endCheck?'다음 버튼 확인 중':'카드 표시 안정화 중'
@@ -161,10 +197,21 @@ async function readPage(cp,log,from,timing){
  throw new ScanDelay(reason)
 }
 
-async function sortClub(recent=false,account){
- await press('Search','button')
+async function sortClub(recent=false,account,scan){
+ const verify=()=>{
+  guard()
+  if(account&&clubName()!==account)throw Error('클럽 변경 감지')
+ }
+ verify()
+ if(!scan||title()!=='Club Search'){
+  const open=()=>exact('Search','button')||exact('Modify Search','button')
+  const entry=await until(open,'클럽 검색 창을 열 수 없습니다')
+  verify()
+  await tap(entry)
+ }
  await until(()=>title()==='Club Search'&&exact('Reset','button'),'클럽 검색 창을 열 수 없습니다')
  await sleep(300)
+ verify()
  await press('Reset','button')
  if(recent&&!exact('Most Recent')){await press('Rating High to Low');await press('Most Recent')}
  const target=recent?'Most Recent':'Rating High to Low'
@@ -176,9 +223,21 @@ async function sortClub(recent=false,account){
   if(clubName()!==account)throw Error('클럽 변경 감지')
   await until(()=>title()==='Club Search'&&exact(target)&&!exact(target,'li')&&!exact('Rating High to Low')&&!exact('Rating Low to High'),'검색 결과 확인 실패')
  }
- await press('Search','button')
+ if(scan){
+  verify()
+  if(scan.band)await setClubBand(scan,verify)
+  verify()
+  const valid=()=>{
+   verify()
+   if(title()!=='Club Search'||!exact(target)||exact(target,'li')||list('button.icon-transfer.selected').length)throw Error('검색 결과 확인 실패')
+   if(scan.band&&!bandApplied(scan.band))throw Error('OVR 범위 설정 실패')
+   return exact('Search','button')
+  }
+  await tap(valid(),undefined,valid)
+ }else await press('Search','button')
  await until(()=>title()==='My Club Players','선수 검색 결과 대기 실패')
  await sleep(650)
+ verify()
 }
 
 let checkpoint=null
@@ -222,13 +281,13 @@ async function move(cp,log,from,back=false){
 // if a broken list keeps yielding new signatures.
 const maxScanPages=2000
 // Keep only per-page counters between scans. A slow response alone is not a gap.
-function learnedPages(history,club){
+function learnedPages(history,club,range=''){
  const stats=new Map()
  for(const run of history.slice(-5)){
   if(!club||run?.club!==club||!Array.isArray(run.pages))continue
   const seen=new Set()
   for(const x of run.pages){
-   if(!x||seen.has(x.p)||x.p<2||x.p>maxScanPages)continue
+   if(!x||(x.range||'')!==range||seen.has(x.p)||x.p<2||x.p>maxScanPages)continue
    seen.add(x.p)
    const s=stats.get(x.p)||{p:x.p,hits:0,score:0}
    if(x.dup||x.changed||x.short){
@@ -280,6 +339,7 @@ async function collectPages(cp,log){
  let view=await readPage(cp,log),prior=null
  const visited=new Set()
  while(cp.page<=maxScanPages){
+  if(!view.data.length)break
   const p=cp.page,expected=(p-1)*20+(view.more?20:view.data.length+view.missing)
   const run=continuity(cp,view)
   const added=merge(cp,view.data)
@@ -369,6 +429,11 @@ async function collectPages(cp,log){
  }
  checkContext(cp)
  if(view.more||next())throw new ScanDelay('다음 버튼 확인 중')
+ const lastSize=view.data.length+(view.missing||0)
+ cp.lastFull=lastSize>=20
+ // Earlier page deficits can be partially or fully repaired on later visits.
+ // Evaluate overlap against the final set of unique rows in this band.
+ cp.unresolved=Math.max(0,(cp.page-1)*20+lastSize-cp.cards.size)
  return [...cp.cards.values()].sort((a,b)=>a.r-b.r)
 }
 async function autoCollect(cp,log){
@@ -388,15 +453,56 @@ async function autoCollect(cp,log){
  }
 }
 
-async function scan(log,protect=true,resume=false,history=[],report=()=>{},reference=[]){
+// Four inclusive, non-overlapping ranges. In particular never page across
+// 84 -> 83, where an unrestricted EA list can lose the Next button.
+const inventoryBands=[[84,99],[80,83],[75,79],[45,74]]
+function bandCheckpoint(cp){
+ const band=cp.bands[cp.index],range=band?band.join('–'):''
+ const learned=learnedPages(cp.history,cp.club,range)
+ const base=new Map(cp.reference.filter(q=>!q.incomplete&&(!band||inBand(q,band))).map(q=>[cardKey(q),q.r]))
+ return {club:cp.club,band,range,base,learned,scoreProbe:cp.scoreProbe,budget:8,skipUntil:0,unresolved:0,checked:new Set(),
+  stats:new Map(),orders:new Map(),positions:new Map(),misses:0,cards:new Map(),page:1}
+}
+// A score-only pass owns no inventory checkpoint. Stage results until the
+// final identity and account checks, and never return a partial club list.
+function prepareProbe43(request,reference){
+ const targets=new Map(),duplicates=new Set()
+ for(const q of reference){
+  const k=cardKey(q)
+  if(q.loan||!request.missing.has(k)||request.found.has(k))continue
+  if(targets.has(k))duplicates.add(k)
+  targets.set(k,q)
+ }
+ for(const k of duplicates)targets.delete(k)
+ if(!reference.length)for(const k of request.missing)if(!request.found.has(k))targets.set(k,null)
+ const ratings=[...targets.values()].map(q=>q?.r)
+ const bands=reference.length?inventoryBands.flatMap(([lo,hi])=>{
+  const values=ratings.filter(r=>Number.isInteger(r)&&r>=lo&&r<=hi)
+  if(!values.length)return []
+  const min=Math.min(...values),max=Math.max(...values)
+  // Keep a one-point gap on clients whose sliders reject equal bounds.
+  return [[min===max?Math.max(lo,min-1):min,min===max&&min===lo?lo+1:max]]
+ }):inventoryBands.slice()
+ return {targets,bands,found:new Map(),seen:new Map()}
+}
+async function scan(log,protect=true,resume=false,history=[],report=()=>{},reference=[],scoreProbe=null){
+ if(scoreProbe&&(resume||checkpoint))throw Error('이어서 수집 대기 중 · 클럽 수집을 먼저 완료하세요.')
+ const probe=scoreProbe?prepareProbe43(scoreProbe,reference):null
+ if(probe&&(!probe.targets.size||!probe.bands.length))return []
  if(resume){
   if(!checkpoint||checkpoint.protect!==protect)throw Error('이전 수집과 동일한 활성 보호 설정이 필요합니다.')
+  if(checkpoint.club!==clubName()||!['My Club Players','Club Search'].includes(title()))throw Error('같은 클럽의 선수 목록에서만 이어갈 수 있습니다.')
+  // Keep completed bands. Resume in place only when EA is still on the
+  // original result list. If it was replaced, request the unfinished band.
+  const part=checkpoint.part
+  if(part&&(title()!=='My Club Players'||!part.anchor||part.anchor!==clubRows()[0]||
+    part.signature!==snapshotPage().sig))checkpoint.part=null
   return finish(checkpoint,log,report)
  }
  checkpoint=null
  const club=clubName()
  if(!club)throw Error('로그인한 클럽을 확인할 수 없습니다.')
- const active=protect?await activeSquad(log):[]
+ const active=protect&&!probe?await activeSquad(log):[]
  await menu('Club')
  const players=await until(()=>exact('Players','h1,h2,h3'),'선수 목록 열기 실패')
  if(clubName()!==club)throw Error('클럽 변경 감지')
@@ -406,24 +512,84 @@ async function scan(log,protect=true,resume=false,history=[],report=()=>{},refer
  await until(()=>title()==='My Club Players'&&clubRows().length,'선수 목록 열기 실패')
  await sleep(340)
 
- await sortClub(false)
- const learned=learnedPages(history,club)
- const base=new Map(reference.filter(q=>!q.incomplete).map(q=>[cardKey(q),q.r]))
- checkpoint={base,budget:8,skipUntil:0,unresolved:0,learned,checked:new Set(),stats:new Map(),orders:new Map(),positions:new Map(),misses:0,club,protect,active,total,cards:new Map(),page:1}
- return finish(checkpoint,log,report)
+ const cp={club,protect,active,total,history,reference,cards:new Map(),bands:probe?.bands||inventoryBands.slice(),index:0,pages:[],page:1}
+ if(!probe){
+  checkpoint=cp
+  return finish(checkpoint,log,report)
+ }
+ cp.scoreProbe=probe
+ await finish(cp,log,report)
+ checkContext(cp)
+ for(const [k,n] of probe.found)if(scoreProbe.missing.has(k)&&!scoreProbe.found.has(k))scoreProbe.found.set(k,n)
+ return []
 }
 async function finish(cp,log,report){
- const active=cp.active
- let pool
- try{pool=await autoCollect(cp,log)}
- catch(e){throw Error(e.message+' · '+cp.cards.size+'장 임시 유지 · 클럽 목록에서 이어서 수집 가능')}
+ const {active,pages}=cp
+ try{
+  while(cp.index<cp.bands.length){
+   guard()
+   if(cp.club!==clubName())throw Error('클럽 변경 감지')
+   let part=cp.part||bandCheckpoint(cp)
+   if(part.band)log('OVR '+part.range+' · '+(cp.index+1)+'/'+cp.bands.length+' · 누적 '+cp.cards.size+'장')
+   if(!cp.part){
+    const options={band:part.band,legacy:cp.index===0&&!cp.started}
+    await sortClub(false,cp.club,options)
+    cp.started=true
+    if(!options.band){
+     log('OVR 필터 없음 · 전체 목록 수집')
+     cp.bands=[null]
+     part=bandCheckpoint(cp)
+    }
+    if(previous()||list('li.listFUTItem.has-auction-data').length)throw Error('검색 결과 확인 실패')
+    cp.part=part
+   }
+   const progress=s=>log(part.band?'OVR '+part.range+' · '+s:s)
+   const cards=await autoCollect(part,progress)
+   checkContext(cp)
+   const records=[...part.stats.values()]
+   // A full last page can be a real multiple of 20 or a dropped Next.
+   // Recheck just this band in narrower searches. Keep confirmed rows,
+   // including partial icon/hero cards, and never add an unobserved card.
+   const suspect=part.lastFull||records.some(x=>x.missing||x.short||x.dup&&part.unresolved>0)
+   const split=suspect&&part.band&&part.band[1]>part.band[0]
+   if(split){
+    const [lo,hi]=part.band,mid=Math.floor((lo+hi)/2)
+    progress('구간 재분할')
+    cp.bands.splice(cp.index,1,[mid+1,hi],[lo,mid])
+   }else cp.index++
+   merge(cp,cards)
+   pages.push(...records.map(x=>({...x,range:part.range,rescanned:!!split})))
+   cp.page=pages.length+1
+   cp.part=null
+  }
+ }catch(e){
+  if(cp.scoreProbe)throw e
+  const part=cp.part
+  if(part){
+   const page=snapshotPage()
+   // A changed filter or invalid response must be searched again on resume.
+   // Never reinterpret those visible rows as belonging to the stopped range.
+   if(!page.data||cp.club!==clubName()||part.band&&page.data.some(q=>!inBand(q,part.band)))cp.part=null
+   else{
+    part.anchor=clubRows()[0]
+    part.signature=page.sig
+    cp.page=pages.length+part.page
+   }
+  }
+  const count=cp.cards.size+(cp.part?[...part.cards.keys()].filter(k=>!cp.cards.has(k)).length:0)
+  throw Error(e.message+' · '+count+'장 임시 유지 · 클럽 목록에서 이어서 수집 가능')
+ }
  checkContext(cp)
- const pages=[...cp.stats.values()]
+ if(cp.scoreProbe)return
+ if(!cp.cards.size){checkpoint=null;throw Error('OVR 구간 수집 결과 없음')}
+ const pool=[...cp.cards.values()].sort((a,b)=>a.r-b.r)
  const incomplete=pool.filter(q=>q.incomplete).length
- const missing=pages.reduce((n,x)=>n+x.missing,0)
+ // Keep parent ranges for navigation history, but count unreadable rows
+ // only in the final, non-overlapping searches.
+ const missing=pages.reduce((n,x)=>n+(x.rescanned?0:x.missing),0)
  report({club:cp.club,pages,total:cp.total,count:pool.length,missing,incomplete})
  const shown=cp.total===null?'웹앱 수량 미표시':'웹앱 표시 '+cp.total+'장'
- const note=cp.total!==pool.length||missing||incomplete?' · 미확인 카드 제외':''
+ const note=missing||incomplete?' · 미확인 카드 있음':''
  log('수집 결과 · '+shown+' · 수집 '+pool.length+'장'+note)
  checkpoint=null
  return pool.map(q=>({...q,active:active.some(v=>v.r===q.r&&(!v.c||q.c===v.c)&&(!v.n||q.n===v.n)&&(!v.l||q.l===v.l))}))
@@ -452,19 +618,12 @@ const slots=()=>pitch().filter(e=>!e.classList.contains('locked'))
 function pointRows(){
  return list('.ut-one-click-sbc-work-area-item-view').map((e,i)=>{
   const q={...ids(e),r:Number(e.querySelector('.rating')?.innerText),p:e.querySelector('.position')?.innerText.trim(),
-   u:!!e.querySelector('.ut-one-click-sbc-work-area-item-view--trade-indicator.untradeable'),
+   a:e.querySelector('.name')?.textContent?.trim(),u:e.querySelector('.ut-one-click-sbc-work-area-item-view--trade-indicator')?.classList.contains('untradeable'),
    points:Number(e.querySelector('.ut-one-click-sbc-work-area-item-view--score-value')?.innerText.replaceAll(',','').trim())}
   const cls=e.querySelector('.player.item')?.className||''
   const blocked=cls.includes('ut-item-loading')||!cls.includes('common')||cls.includes('special')||cls.includes('loan')||protectedRow(e)||e.classList.contains('disabled')||e.classList.contains('selected')
   return {e,q,blocked,slot:i+1,id:JSON.stringify([q.r,q.p,q.n,q.l,q.c,q.u,q.points])}
  })
-}
-function scoreClubCount(){
- const tabs=list('.ea-filter-bar-item-view')
- const count=t=>Number(clean(t.innerText).match(/([0-9]+)$/)?.[1]||0)
- const club=tabs.find(t=>/^Club(?: |$)/.test(clean(t.innerText)))
- const storage=tabs.find(t=>/^SBC Storage(?: |$)/.test(clean(t.innerText)))
- return club&&storage&&!count(storage)?count(club):0
 }
 function manualScore(pool,expected){
  const text=document.body.innerText
@@ -473,8 +632,8 @@ function manualScore(pool,expected){
  const rows=pointRows(),keys=[]
  if(rows.length!==count||expected!==count)return []
  for(const {q,blocked} of rows){
-  if(blocked||!q.n||!q.l||!q.c||!q.p)return []
-  const hits=pool.filter(v=>v.r===q.r&&v.n===q.n&&v.c===q.c&&v.l===q.l&&v.pos?.[0]===q.p&&v.u===q.u&&!v.loan&&!v.evo&&!v.special&&!v.incomplete)
+  if(blocked||!q.n||!q.l||!q.c||!q.p||typeof q.u!=='boolean')return []
+  const hits=pool.filter(v=>(!q.a||q.a===v.a)&&v.r===q.r&&v.n===q.n&&v.c===q.c&&v.l===q.l&&v.pos?.[0]===q.p&&v.u===q.u&&!v.loan&&!v.evo&&!v.special&&!v.incomplete)
   if(hits.length!==1)return []
   keys.push(cardKey(hits[0]))
  }
@@ -520,20 +679,25 @@ async function filteredRarity(kind,pool,log){
   if(j===100)throw Error('화면 이동 한도 초과')
   await tap(next());await sleep(550)
  }
- return pool.map(q=>({...q,[kind]:keys.has(cardKey(q))&&(kind!=='totw'||q.special)}))
+ return pool.map(q=>{
+  const edition=q.special&&typeof Protection!=='undefined'?Protection.describe(q).kind:null
+  const eligible=kind!=='totw'||q.special&&(!edition||edition==='totw'||edition==='unknown')
+  return {...q,[kind]:eligible&&keys.has(cardKey(q))}
+ })
 }
 function bio(pool){
- const selected=list('li.listFUTItem.selected')
- const rows=list('.ut-item-bio-row-view').filter(e=>/^Rarity\s/i.test(clean(e.innerText)))
- if(selected.length!==1||rows.length!==1)throw Error('클럽에서 선수 한 명의 Player Bio → Info를 열어 주세요.')
- const q=card(selected[0]),label=clean(rows[0].innerText).replace(/^Rarity\s+/i,'')
- if(!q||q.evo)throw Error('이 카드의 등급을 반영할 수 없습니다.')
+ const selected=clubRows().filter(e=>e.classList.contains('selected'))
+ const views=list('.ut-player-bio-view')
+ if(selected.length!==1||views.length!==1)throw Error('클럽에서 선수 한 명의 Player Bio → Info를 열어 주세요.')
+ const q=card(selected[0])
+ if(!q||q.evo||q.loan)throw Error('이 카드의 등급을 반영할 수 없습니다.')
+ const info=Bio40.detail(views[0],selected[0],q,{list,read:readClubRow})
+ if(!info)throw Error('이 카드의 등급을 반영할 수 없습니다.')
  const hits=pool.filter(x=>cardKey(x)===cardKey(q)&&x.special===q.special)
- if(hits.length!==1)throw Error('클럽 갱신 후 다시 확인하세요.')
- const rare=/^(?:(?:Gold|Silver|Bronze) )?Rare$/i.test(label)
- const totw=/^(?:(?:Gold|Silver|Bronze) )?(?:Team of the Week|TOTW|In Form)$/i.test(label)
- const points=Number(document.body.innerText.match(/Score:\s*([\d,]+)/i)?.[1].replaceAll(',',''))
- return {q:hits[0],label,rare,totw,points}
+ const fp=Bio40.fingerprint(selected[0],q),hit=hits[0]
+ if(hits.length!==1||hit.u!==q.u||hit.incomplete||hit.pos?.[0]!==q.pos[0]||
+   hit.bioFingerprint&&fp!==hit.bioFingerprint)throw Error('클럽 갱신 후 다시 확인하세요.')
+ return {q:hit,...info,fp,edition:Protection.read(selected[0],q,info.label).edition}
 }
 
 // Keep picks in this tab only. A new account, formation, badge or requirement
@@ -584,6 +748,31 @@ function detect(){
  return d
 }
 const ready=d=>title()===d.name&&slots().length===d.pos.length&&!!exact('Work Area','button')
+// A manual exception belongs to one confirmed rarity only. A permissive
+// family setting by itself never makes an anonymous special eligible.
+function manualEdition(q){
+ if(q.manualSpecial!==true||q.special!==true||q.totw||q.buy||q.active||q.protected||
+    q.evo||q.loan||q.incomplete||!q.a?.trim()||!q.n||!q.l||!q.c||!q.pos?.[0]||
+    !Number.isInteger(q.r)||q.r<45||q.r>99||typeof q.u!=='boolean'||
+    typeof q.bioLabel!=='string'||typeof Protection==='undefined')return null
+ const label=clean(q.bioLabel)
+ if(!label||/^(?:rarity|quality|position|any|all|specials?|bronze|silver|gold)$|^rarity\s|\b(?:loan|evolutions?)\b/i.test(label))return null
+ const edition=Protection.describe({bioLabel:label,special:true})
+ if(!['promo','hero','icon'].includes(edition.kind)||Protection.describe(q).key!==edition.key||
+    q.edition&&q.edition.kind!=='unknown'&&q.edition.key!==edition.key)return null
+ return edition
+}
+function slotEdition(e){
+ const cls=e?.querySelector('.player.item')?.className
+ if(!cls||typeof Protection==='undefined')return null
+ return Protection.read(e,{special:!cls.includes('common')||cls.includes('special')}).edition
+}
+const manualMission=d=>d.dynamic&&!d.score&&d.chem===0
+function retainedEdition(q,v,d){
+ if(q.manualSpecial)return manualMission(d)&&v.a===q.a&&!!v.edition&&manualEdition(q)?.key===v.edition.key
+ if(q.special)return q.totw&&v.edition?.kind==='totw'
+ return !v.edition||v.edition.kind==='base'
+}
 function capture(i){
  const d=SBCData.sets[i]
  if(!ready(d))return null
@@ -591,14 +780,14 @@ function capture(i){
   if(!filled(e))return null
   if(protectedRow(e))throw Error('임대 또는 진화 카드가 배치돼 있습니다.')
   const name=list('.name',e).find(x=>x.innerText.trim())?.innerText.trim()
-  return {...ids(e),a:name,r:Number(e.querySelector('.rating')?.innerText)}
+  return {...ids(e),a:name,r:Number(e.querySelector('.rating')?.innerText),edition:slotEdition(e)}
  })
 }
 function resolveLocks(i,pool,records){
  const d=SBCData.sets[i]
  return (records||[]).map((v,j)=>{
   if(!v)return null
-  const candidates=pool.filter(q=>(!q.special||q.totw)&&!q.evo&&!q.loan&&!q.incomplete&&(d.free||q.pos.includes(d.pos[j]))&&(!v.a||v.a===q.a)&&v.r===q.r&&v.c===q.c&&v.n===q.n&&v.l===q.l)
+  const candidates=pool.filter(q=>!q.active&&!q.protected&&!q.evo&&!q.loan&&!q.incomplete&&retainedEdition(q,v,d)&&(d.free||q.pos.includes(d.pos[j]))&&(!v.a||v.a===q.a)&&v.r===q.r&&v.c===q.c&&v.n===q.n&&v.l===q.l)
   if(candidates.length!==1)throw Error((j+1)+'번 기존 카드를 확정할 수 없습니다. 배치를 확인하세요.')
   return Solver.key(candidates[0])
  })
@@ -679,15 +868,42 @@ async function direct26(q){
  if(!['My Club','Quality','Rarity','Position'].every((v,i)=>clean(rows[i]?.innerText||'')===v))return false
  return true
 }
-const resultRows=()=>list('li.listFUTItem').filter(e=>!e.closest('.ut-pinned-item')).map(e=>[e,card(e)]).filter(x=>x[1])
+function resultRows(q){
+ const rows=list('li.listFUTItem').filter(e=>!e.closest('.ut-pinned-item')).map(e=>[e,card(e)])
+ if(!q?.manualSpecial)return rows.filter(x=>x[1])
+ const edition=manualEdition(q)
+ const conflict=()=>{throw Error(q.a+' 카드 종류 불일치')}
+ if(!edition)conflict()
+ if(rows.some(([,v])=>!v))return []
+ for(const [row,v] of rows){
+  // An ignored rarity filter must not degrade into a walk through the club.
+  const live=v.edition||slotEdition(row)
+  const cls=row.querySelector('.player.item')?.className||''
+  if(!cls||cls.includes('ut-item-loading'))return []
+  if(!v.special||!live||live.kind!=='unknown'&&live.key!==edition.key)conflict()
+  if(live.kind==='unknown'&&!/\b(?:specials?|promo)\b/i.test(cls))conflict()
+  if(!same26(q,v))continue
+  if(v.pos[0]!==q.pos[0])conflict()
+  const stats=q.bioFingerprint&&typeof Bio40!=='undefined'&&Bio40.fingerprint(row,v)
+  if(stats&&stats!==q.bioFingerprint)conflict()
+  if(live.kind==='unknown'&&!stats){
+   const labels=list('.ut-navigation-bar-view h1,.ut-navigation-bar-view h2,.ut-navigation-bar-view .subtitle,.ut-club-search-results-view .ut-search-filter-control--row')
+   if(!labels.some(el=>clean(el.innerText)===clean(q.bioLabel)))return []
+  }
+ }
+ return rows
+}
 const same26=(q,v)=>Solver.key(v)===Solver.key(q)&&!!v.special===!!q.special&&!v.evo&&!v.loan&&v.u===q.u
 // Restrict edits to the SBC My Club form. Never infer OVR from unrelated
 // pairs such as min/max price, or from a filter's row number.
 function ratingFields37(){
  const forms=list('.ut-club-search-filters-view.sbc')
  if(forms.length!==1||clean(searchRows()[0]?.innerText||'')!=='My Club')return null
+ return parseRatingFields(list('.ut-double-range-control',forms[0]))
+}
+function parseRatingFields(raw){
  const labelsFor=e=>list('.titles label',e).map(label=>clean(label.innerText).toLowerCase())
- const controls=list('.ut-double-range-control',forms[0]).filter(e=>labelsFor(e).includes('min ovr'))
+ const controls=raw.filter(e=>labelsFor(e).includes('min ovr'))
  if(controls.length!==1)return null
  const control=controls[0],labels=labelsFor(control)
  const numbers=list('input.ut-number-input-control',control)
@@ -713,6 +929,49 @@ function ratingPair37(fields=ratingFields37()){
  // At the two natural endpoints the corresponding text box may show “Any”.
  return fields.numbers.every((el,i)=>(el.value===''?(i?99:45):Number(el.value))===values[i]&&
   el.validity?.valid!==false&&el.getAttribute('aria-invalid')!=='true')?values:null
+}
+function clubRatingFields(){
+ if(title()!=='Club Search'||list('button.icon-transfer.selected').length||
+    list('.ut-club-search-filters-view.sbc').length)return null
+ const forms=list('.ut-club-search-filters-view')
+ return forms.length===1?parseRatingFields(list('.ut-double-range-control',forms[0])):null
+}
+const bandApplied=band=>{
+ const values=ratingPair37(clubRatingFields())
+ return !!values&&values.every((v,i)=>v===band[i])
+}
+async function setClubBand(scan,verify){
+ let fields=clubRatingFields()
+ for(let n=0;!fields&&n<8;n++){
+  await sleep(125);verify()
+  fields=clubRatingFields()
+ }
+ if(!fields){
+  // Older clients without OVR fields can still use the previous scanner.
+  // An incomplete control or a failure in a later band is never a fallback.
+  if(scan.legacy&&!list('.ut-double-range-control').length&&
+     !/\b(?:OVR Range|Min OVR|Max OVR)\b/i.test(document.body.innerText)){
+   scan.band=null
+   return
+  }
+  throw Error('OVR 범위 설정 실패')
+ }
+ const pair=scan.band
+ for(let i=0;i<2;i++){
+  verify()
+  fields=clubRatingFields()
+  if(!fields)throw Error('OVR 범위 설정 실패')
+  if(ratingPair37(fields)?.[i]===pair[i])continue
+  ratingSet37(fields.numbers[i],pair[i])
+  await sleep(140)
+  verify()
+  const slider=clubRatingFields()?.sliders[i]
+  if(slider&&Number(slider.value)!==pair[i]&&visible(slider)){
+   ratingSet37(slider,pair[i])
+   await sleep(140)
+  }
+ }
+ await until(()=>{verify();return bandApplied(pair)},'OVR 범위 설정 실패',2000)
 }
 async function prepareRating37(q){
  const r=q.r
@@ -756,6 +1015,11 @@ async function returnToSearch37(q){
  await until(()=>exact('Search','button')&&searchRows().length,'클럽 검색 복귀 실패')
 }
 async function locate26(q,log){
+ if(q.manualSpecial){
+  log(q.a+' '+q.r+' · '+clean(q.bioLabel))
+  await searchManualEdition(q)
+  return findPlayer(q)
+ }
  if(await direct26(q)){
   log(q.a+' '+q.r+' · 이름 검색')
   await press('Search','button')
@@ -786,7 +1050,7 @@ async function findPlayer(q,mode='tier',range){
   let rows=null,empty=0
   while(Date.now()<end){
    guard()
-   const a=resultRows()
+   const a=resultRows(q)
    if(a.length&&signature(a.map(x=>x[1]))!==last){rows=a;break}
    if(!a.length&&/^(?:no results found|no items found|no players found|no results matching.*)[.!]?$/im.test(document.body.innerText)){
     if(++empty>=3)break
@@ -840,10 +1104,11 @@ let placement=null
 async function chooseFresh14(q,log){
  let reason='검색 결과 갱신 지연',last=null
  const resolve=()=>{
-  const matches=resultRows().filter(([,v])=>same26(q,v)&&cardKey(v)===cardKey(q))
+  const rows=resultRows(q)
+  const matches=rows.filter(([,v])=>same26(q,v)&&cardKey(v)===cardKey(q))
   if(matches.length>1)throw Error(q.a+' 동일 카드 여러 장 · 직접 확인하세요.')
   if(!matches.length){
-   const other=resultRows().find(([,v])=>Solver.key(v)===Solver.key(q))
+   const other=rows.find(([,v])=>Solver.key(v)===Solver.key(q))
    if(other){
     const [e,v]=other
     if(protectedRow(e)||v.loan||v.evo)throw Error(q.a+' 임대·진화 보호')
@@ -869,31 +1134,49 @@ async function chooseFresh14(q,log){
  }
  throw Error(q.a+' · '+reason+' · 배치 중지')
 }
-async function place(i,plan,log){
+async function place(i,plan,log,progress){
  placement=null
- if(!plan||plan.buy||!Solver.check(i,plan.s).valid)throw Error('보유 선수 조합을 먼저 계산하세요.')
- if(plan.s.some(q=>q.evo||q.loan||q.incomplete||(q.special&&!q.totw)||q.active))throw Error('보호 카드 포함 · 다시 계산하세요.')
+ if(!plan||plan.buy||!Array.isArray(plan.s))throw Error('보유 선수 조합을 먼저 계산하세요.')
+ const d=SBCData.sets[i]
+ if(plan.s.some(q=>q.buy||q.evo||q.loan||q.incomplete||q.protected||q.active||
+    (q.manualSpecial?!manualMission(d)||!manualEdition(q):q.special&&!q.totw)))throw Error('보호 카드 포함 · 다시 계산하세요.')
+ if(!Solver.check(i,plan.s).valid)throw Error('보유 선수 조합을 먼저 계산하세요.')
  await open(i)
  const initial=verify(i)
  const existing=initial.map(filled)
  if(existing.every(Boolean))throw Error('빈 스쿼드 칸이 없습니다. 기존 카드를 유지했습니다.')
- if(initial.some((e,j)=>existing[j]&&!matches(e,plan.s[j])))throw Error('기존 배치와 계산 결과가 다릅니다. 해당 미션을 연 상태에서 조합 찾기를 다시 누르세요.')
+ const placed=(e,j)=>{
+  const q=plan.s[j]
+  if(!e||!matches(e,q))return false
+  const edition=slotEdition(e),a=list('.name',e).find(x=>x.innerText.trim())?.innerText.trim()
+  if(existing[j])return retainedEdition(q,{edition,a},d)
+  if(!q.manualSpecial)return true
+  return (!a||a===q.a)&&(!edition||edition.kind==='unknown'||edition.key===manualEdition(q)?.key)
+ }
+ if(initial.some((e,j)=>existing[j]&&!placed(e,j)))throw Error('기존 배치와 계산 결과가 다릅니다. 해당 미션을 연 상태에서 조합 찾기를 다시 누르세요.')
  for(const [j,q] of plan.s.entries()){
  const s=verify(i)
- if(s.some((e,k)=>existing[k]||k<j?!matches(e,plan.s[k]):filled(e)))throw Error('스쿼드 변경 감지')
+ if(s.some((e,k)=>existing[k]||k<j?!placed(e,k):filled(e)))throw Error('스쿼드 변경 감지')
  if(existing[j])continue
+ progress?.({active:j,done:existing.map((v,k)=>!!v||k<j)})
  log((j+1)+'/'+SBCData.sets[i].pos.length+' · '+q.a+' '+q.r+' 배치 중')
  await addAt(i,j,q,log)
  await until(()=>exact('Search','button'),'클럽 검색 없음')
  await locate26(q,log)
  await chooseFresh14(q,log)
  await until(()=>exact('Swap Player','button'),'선수 비교 화면 없음')
- if(!slots()[j]?.classList.contains('ui-slot-selected')||!document.body.innerText.split('Compare').at(-1).includes(q.a))throw Error('선택 카드나 위치 불일치')
- await press('Swap Player','button');await until(()=>matches(slots()[j],q),q.a+' 배치 확인 실패')
+ const swap=()=>{
+  const segments=document.body.innerText.split('Compare'),compare=segments.at(-1)
+  if(!slots()[j]?.classList.contains('ui-slot-selected')||
+    !(q.manualSpecial?segments.length>1&&compare.split('\n').some(s=>clean(s)===q.a):compare.includes(q.a)))throw Error('선택 카드나 위치 불일치')
+  return exact('Swap Player','button')
+ }
+ await tap(swap(),null,swap);await until(()=>placed(slots()[j],j),q.a+' 배치 확인 실패')
+ progress?.({active:-1,done:existing.map((v,k)=>!!v||k<=j)})
  await sleep(850)
  }
- const ok=verify(i).every((e,j)=>matches(e,plan.s[j]))&&list('button.actionTab').some(e=>e.innerText.includes('Submit')&&!e.disabled&&!e.classList.contains('disabled'))
- if(ok)placement={club:clubName(),title:title(),cards:plan.s.slice(),nodes:slots().map(e=>e.querySelector('.rating'))}
+ const ok=verify(i).every(placed)&&list('button.actionTab').some(e=>e.innerText.includes('Submit')&&!e.disabled&&!e.classList.contains('disabled'))
+ if(ok&&!plan.s.some(q=>q.manualSpecial))placement={club:clubName(),title:title(),cards:plan.s.slice(),nodes:slots().map(e=>e.querySelector('.rating'))}
  return plan.s.length+(ok?'장 배치 완료 · EA 제출 버튼 활성화 · 미제출':'장 배치됨 · EA 요구 조건을 직접 확인하세요. 미제출')
 }
 // Only identify actual visible squad slots. Never deduct a proposed lineup.
@@ -996,7 +1279,7 @@ async function countOnly(club){
 }
 
 
-async function recentCards(account,log,protect=true){
+async function recentCards(account,log,protect=true,reference=[]){
  const verify=()=>{
   guard()
   if(!account||clubName()!==account)throw Error('클럽 변경 감지')
@@ -1013,7 +1296,7 @@ async function recentCards(account,log,protect=true){
  await sortClub(true,account)
  // This is an additive snapshot. Never page through the club, replace the
  // main scan checkpoint, or infer ownership from visible auction rows.
- const cp={club:account,cards:new Map()}
+ const cp={club:account,cards:new Map(),reference}
  const page=await readPage(cp,log)
  checkContext(cp)
  if(previous()||list('li.listFUTItem.has-auction-data').length||list('button.icon-transfer.selected').length)throw Error('검색 결과 확인 실패')
@@ -1130,6 +1413,43 @@ async function clearPosition(){
  await until(empty,'포지션 필터가 남아 있어 검색 중지',2200)
  await sleep(180)
  if(!empty())throw Error('포지션이 다시 설정되어 검색 중지')
+}
+// Keep the entire selection scoped to the live My Club rarity menu. In
+// particular, never fall back to Gold, a player name or an unfiltered list.
+async function searchManualEdition(q){
+ const label=clean(q.bioLabel),error='희귀도 선택 확인 실패'
+ const button=text=>{
+  const found=list('button').filter(b=>clean(b.innerText)===text)
+  return found.length===1&&found[0]
+ }
+ const field=expected=>{
+  const rows=searchRows()
+  if(list('.ut-club-search-filters-view.sbc').length!==1||
+     !['My Club','Quality',expected,'Position','Chemistry Style'].every((v,i)=>clean(rows[i]?.innerText||'')===v)||
+     nameInput()?.value!=='')return null
+  return rows[2]
+ }
+ const reset=()=>button('Reset')
+ await tap(await until(reset,'검색 조건 초기화 실패'),null,reset)
+ await clearPosition()
+ const rarity=()=>field('Rarity')
+ const row=await until(rarity,error,2500),menu=row.closest('.inline-list-select')
+ if(!menu)throw Error(error)
+ const toggle=()=>rarity()?.querySelector('span.label')||rarity()
+ await tap(toggle(),null,toggle)
+ const choice=()=>{
+  if(!menu.classList.contains('is-open')||rarity()?.closest('.inline-list-select')!==menu)return null
+  const options=list('ul.inline-list li',menu).filter(el=>clean(el.innerText)===label)
+  if(options.length>1)throw Error(error)
+  return options[0]
+ }
+ await tap(await until(choice,error,2800),null,choice)
+ const search=()=>{
+  const row=field(label),selected=row?.closest('.inline-list-select')
+  if(!selected||selected.classList.contains('is-open')||!manualEdition(q)||clean(q.bioLabel)!==label)return null
+  return button('Search')
+ }
+ await tap(await until(search,error,2200),null,search)
 }
 async function prepareCardSearch(q){
  const label=q.totw?'Team of the Week':q.r<65?'Bronze':q.r<75?'Silver':'Gold'
@@ -1401,5 +1721,5 @@ async function finish30(name,validate){
   throw Error('보상 화면을 직접 확인하세요.')
 }
 
-return {list30,chooseClub,home30:()=>menu("Home"),enter30,submitButton30,exchange30,finish30,marketQuote,visit,pathContext,collectDirectory,recentCards,isSquad12,moved12,transferRows,countOnly,manualScore,scoreClubCount,bio,filteredRarity,detect,capture,resolveLocks,submittedKeys,cardKey,clubName,clubTotal,title,ready,pending:()=>checkpoint?.page||0,discard:()=>checkpoint=null,locks,scan,quotes,place,challenges,open,stop:()=>stopped=true,start:()=>stopped=false}
+return {list30,chooseClub,home30:()=>menu("Home"),enter30,submitButton30,exchange30,finish30,marketQuote,visit,pathContext,collectDirectory,recentCards,isSquad12,moved12,transferRows,countOnly,manualScore,bio,filteredRarity,detect,capture,resolveLocks,submittedKeys,cardKey,clubName,clubTotal,title,ready,pending:()=>checkpoint?.page||0,discard:()=>checkpoint=null,locks,scan,quotes,place,challenges,open,stop:()=>stopped=true,start:()=>stopped=false}
 })()

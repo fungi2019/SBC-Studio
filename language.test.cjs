@@ -30,13 +30,17 @@ test('English confirmation preserves count, protection, trade status and risk',(
  assert.match(english('RRB · 로그인할 때마다 데일리 브론즈와 실버를 각각 남은 최대 3회까지 자동 제출할까요?'),/at login, up to 3 each/)
 })
 test('dynamic progress and failure messages preserve card numbers',()=>{
- const cases=['고유 카드 510 / 759장 · 26쪽 신규 20장 · 누적 부족 10장',
+ const cases=['Jude Bellingham · SBC Storage · 2장 제출 확인 · 2,050 / 10,000',
+ '스토리지 제출 점수 미확인 · 클럽 명단 유지','최근 입고 반영 · 추가 0장 · 특수 카드 확인 1장',
+ '고유 카드 510 / 759장 · 26쪽 신규 20장 · 누적 부족 10장',
  '동명 구단 선택에서 해당 팀을 지정하세요.','팀 선택',
  '남자팀 · Premier League (ENG 1) · ID 10','여자팀 · Liga Portugal Feminino (POR 1) · ID 131358',
  '카드 기준 통과 / 등록 수 · Manchester City 3/11 · Newcastle Utd 4/6',
  '고유 카드 510장 · 26쪽 신규 20장 · 누적 부족 10장',
  '수집 결과 · 웹앱 표시 759장 · 수집 749장 · 미확인 카드 제외 · 추가 23장 · 제외 2장 · 수동 수집',
  '수집 결과 · 웹앱 수량 미표시 · 수집 1장 · 미확인 카드 제외',
+ '수집 결과 · 웹앱 수량 미표시 · 수집 803장',
+ '수집 결과 · 웹앱 표시 803장 · 수집 802장 · 미확인 카드 있음',
  '카드 이름과 OVR 확인 대기 중 · 20장 유지',
  '미확인 입고 제외 · 저장된 명단 사용 중','조합을 찾을 때 클럽을 자동 수집합니다.',
  '클럽에서 나간 카드 확인 필요 · 전체 갱신을 눌러 명단을 확인하세요.',

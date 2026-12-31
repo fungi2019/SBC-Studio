@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RRB · SBC Studio",
-  "version": "0.3.7",
+  "version": "0.4.4",
   "description": "SBC Studio for the English FC Web App. Local inventory, planning and optional automatic submissions. 한국어 / English.",
   "permissions": [
     "storage"
@@ -22,13 +22,21 @@
         "reference.js",
         "directory.js",
         "market.js",
+        "protection.js",
+        "bio40.js",
         "solver.js",
         "repeat.js",
         "web.js",
         "pack-web.js",
         "pack-points.js",
+        "score-summary.js",
+        "score-scan.js",
+        "score-transfer.js",
+        "score-price.js",
+        "score-panel.js",
         "pack-run.js",
         "pack-panel.js",
+        "compact.js",
         "runtime-en.js",
         "language.js",
         "ui.js"

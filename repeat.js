@@ -20,7 +20,7 @@ function checkMission(d,name,fp){
  if(d.rules.some(r=>r.kind==='totw'&&r.op!=='max'&&r.v>0))throw Error('특수 카드 필수 미션은 직접 진행하세요.')
 }
 function safePlan(name,plan){
- if(!plan||plan.buy||!plan.s.length||plan.s.some(q=>q.buy||q.active||q.evo||q.loan||q.special||q.totw||q.incomplete))return false
+ if(!plan||plan.buy||!plan.s.length||plan.s.some(q=>q.buy||q.protected||q.active||q.evo||q.loan||q.special||q.totw||q.incomplete))return false
  return !daily.includes(name)||plan.s.every(q=>!q.rare&&(name===daily[0]?q.r>=45&&q.r<=64:q.r>=65&&q.r<=74))
 }
 // Each successful exchange must change the local inventory before the next solve.

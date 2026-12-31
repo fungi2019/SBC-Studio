@@ -4,6 +4,7 @@ const {sets,seeds}=typeof module==='undefined'?SBCData:require('./data')
 const key=q=>[q.a,q.r,q.n,q.l,q.c].join('|'),norm=s=>s.trim().normalize('NFC').toLowerCase()
 const clubs=[['112172','22'],['241','457'],['131681','1745'],['1','11']]
 const P=x=>Math.max(x,0),cost=q=>q.r<65?1:q.r<75?6:q.r<80?14+(q.r-75)*2:28*(1.6**(q.r-80))
+const cardValue=q=>(q.totw?10000:0)+cost(q)*(q.u?1:2.5)
 
 const directory=typeof module==='undefined'?SBCDirectory:require('./directory')
 const {setDirectory}=directory
@@ -85,7 +86,7 @@ function check(i,s){
  for(const q of s){
  L[q.l]=(L[q.l]||0)+1;N[q.n]=(N[q.n]||0)+1;D[q.c]=(D[q.c]||0)+1
  sum+=q.r;g+=+(q.r>=75);h+=+(clubs[i]?.includes(q.c)||false)
- value+=(q.totw?10000:0)+cost(q)*(q.u?1:2.5)
+ value+=cardValue(q)
  if(q.buy){buy++;price+=q.price||0}
  }
  const l=Object.keys(L).length,n=Object.keys(N).length,m=Math.max(...Object.values(L)),o=Math.max(...Object.values(N)),c=Math.max(...Object.values(D))
@@ -99,7 +100,8 @@ function eligible(d,options){
  const protectedNames=new Set(options.protect.split(/[,;\n]/).map(norm))
  if(d.errors?.length)throw Error(d.errors.join(" · "))
  const required=kind=>d.rules?.some(r=>r.kind===kind&&r.op!=='max'&&r.v>0)
- return q=>q.r<=Math.min(d.max||99,d.ratingMax??99)&&q.r>=d.min&&q.r<=options.max&&!q.loan&&!q.evo&&!q.incomplete&&(!q.special&&!q.totw||q.totw&&options.totw&&required("totw"))&&!q.active&&!protectedNames.has(norm(q.a))
+ const manual=q=>options.manualSpecial===true&&q.manualSpecial===true&&q.special===true&&!q.totw&&!q.buy&&!!q.bioLabel&&d.chem===0&&!d.score
+ return q=>q.r<=Math.min(d.max||99,d.ratingMax??99)&&q.r>=d.min&&q.r<=options.max&&!q.loan&&!q.evo&&!q.incomplete&&(!q.special&&!q.totw||q.totw&&options.totw&&required("totw")||manual(q))&&!q.active&&!q.protected&&!protectedNames.has(norm(q.a))
 }
 // Report only necessary conditions. A failed heuristic search cannot prove infeasibility.
 function diagnose(i,pool,options){
@@ -127,7 +129,7 @@ function reserves(pool,o){
  const tier=q=>q.r<65?0:q.r<75?1:2
  const excluded=new Set(o.protect.split(/[,;\n]/).map(norm))
  const available=[0,0,0]
- for(const q of pool)if(!q.buy&&!q.active&&!q.loan&&!q.evo&&!q.incomplete&&!q.special&&!q.totw&&!q.rare&&q.r<=o.max&&(q.u||o.trade)&&!excluded.has(norm(q.a)))available[tier(q)]++
+ for(const q of pool)if(!q.buy&&!q.protected&&!q.active&&!q.loan&&!q.evo&&!q.incomplete&&!q.special&&!q.totw&&!q.rare&&q.r<=o.max&&(q.u||o.trade)&&!excluded.has(norm(q.a)))available[tier(q)]++
  const limit=available.map(x=>Math.max(0,x-(o.reserve??0)))
  return s=>{
   const remaining=limit.slice()
@@ -138,8 +140,30 @@ function reserves(pool,o){
 async function solve(i,pool,options,progress=()=>{},abort=()=>false){
  const excess=reserves(pool,options)
  const d=sets[i],ok=eligible(d,options)
- const owned=pool.filter(q=>ok(q)&&(q.u||options.trade)),have=new Set(pool.map(key)),catalog=new Map()
- for(const q of [...(options.onlyCatalog?[]:seeds.flat()),...(options.catalog||[])])if(ok(q)&&!have.has(key(q)))catalog.set(key(q),{...q,buy:true,price:q.price||options.prices[q.r<65?0:q.r<75?1:2]})
+ const owned=pool.filter(q=>ok(q)&&(q.u||options.trade))
+ // For simple upgrades, the cheapest N eligible cards give a lower bound
+ // on every owned squad. Return only if the full validator accepts that
+ // bound. Leave locks, ambiguous editions and competing quotas to search.
+ const n=d.pos.length
+ if(d.dynamic&&d.free&&d.chem===0&&d.rating===0&&!d.score&&!d.rules.length&&
+    !options.onlyCatalog&&(!options.locks||Array.isArray(options.locks)&&!options.locks.some(Boolean))&&
+    n>0&&owned.length>=n&&
+    !owned.some(q=>q.buy||q.special||q.totw||q.manualSpecial||q.protected)&&
+    new Set(owned.map(q=>norm(q.a))).size===owned.length){
+  const s=owned.slice().sort((a,b)=>cardValue(a)-cardValue(b)).slice(0,n)
+  if(!excess(s)){
+   const v=check(i,s)
+   if(v.valid&&!v.buy){
+    if(abort())throw Error('계산 중지')
+    return {...v,s}
+   }
+  }
+ }
+ const catalog=new Map()
+ if(options.market){
+  const have=new Set(pool.map(key))
+  for(const q of [...(options.onlyCatalog?[]:seeds.flat()),...(options.catalog||[])])if(ok(q)&&!have.has(key(q)))catalog.set(key(q),{...q,buy:true,price:q.price||options.prices[q.r<65?0:q.r<75?1:2]})
+ }
  let best=null
  function visit(s){
  const over=excess(s);if(over)return 1e6+over*10000+check(i,s).score

@@ -1,75 +1,151 @@
 // SPDX-License-Identifier: GPL-3.0-only
 ;(async()=>{
 const live=location.protocol==='https:', {sets,seeds,groups}=SBCData,host=document.createElement('div')
-if(live)host.style.cssText='position:fixed;right:12px;top:12px;z-index:2147483646;max-width:calc(100vw - 24px);'
+if(live)host.style.cssText='position:fixed;left:clamp(8px,8vw,112px);top:12px;z-index:2147483646;max-width:calc(100vw - 16px)'
 const root=host.attachShadow({mode:'closed'}),$=id=>root.getElementById(id)
 root.innerHTML=`<style>
-:host{all:initial;color-scheme:dark}*{box-sizing:border-box}
-main,#chip{font:14px/1.5 "Malgun Gothic",sans-serif;color:#f4f7ff;background:#111b2a;border:1px solid #344155;border-radius:17px;box-shadow:0 20px 55px #0005}
-main{overflow:auto;max-height:${live?'93vh':'none'};width:${live?'420px':'min(900px,96vw)'};padding:20px;margin:auto}
-header,.flex,.result{display:flex;align-items:center;justify-content:space-between;gap:9px}header{margin-bottom:16px}
-h1{font:700 23px/1.3 "Segoe UI",sans-serif;letter-spacing:-.6px;margin:0}small,b,label,summary{font-size:12px}small{color:#aebdd0}b{color:#72eac3}h2{font-size:16px;margin:4px 0}
-section,details{padding:13px 0;border-top:1px solid #304055}
-button,select,input,textarea{font:inherit;border-radius:8px;background:#202f44;color:#f5f8ff;border:1px solid #40526a;padding:9px;min-width:0}
-button,summary{cursor:pointer;font-weight:bold}button:hover{background:#34516a}button:disabled{opacity:.42;cursor:default}
-button.primary,#chip{background:#83f1cb;color:#092d29;border:0;padding:11px;font-weight:bold}#chip{font-size:13px}
-button.primary:hover,#chip:hover{background:#b1ffe3}
-input[type=checkbox]{accent-color:#83f1cb;vertical-align:middle}input[type=number]{width:78px}label{display:block;margin:6px 0}select,textarea,.wide{width:100%}textarea{resize:vertical}select{margin:8px 0}.flex>*{flex:1}.flex>small{flex:2}
-#note{padding:11px;background:#0b1421;border-left:3px solid #83f1cb;white-space:pre-line;font-size:13px;margin:10px 0;overflow-wrap:anywhere}
-#rule{font-size:12px;color:#bccbdd;margin:3px 0 10px}
-#teams36{border:1px solid #386359;border-radius:10px;background:#11282c;padding:10px 12px;margin:10px 0}
-#teams36 small{display:block;line-height:1.5}#teams36 label{font-weight:600;margin:8px 0 0}
+:host{all:initial;color-scheme:dark;--mint:#79edc5;--muted:#b5c5d6;--line:#304155}
+*{box-sizing:border-box} [hidden]{display:none!important}
+main,#chip,#halt13,#abort30{font:13px/1.42 "Segoe UI","Malgun Gothic",sans-serif;color:#f4f8ff;background:#0e1723;border:1px solid #42536a;border-radius:16px;box-shadow:0 18px 44px #02070d59}
+#main{padding:0 14px 6px;width:min(394px,calc(100vw - 18px));max-height:calc(100dvh - 74px);overflow:auto;scrollbar-gutter:stable;overflow-anchor:none;scrollbar-width:thin;scrollbar-color:#53687d transparent;overflow-wrap:anywhere;overscroll-behavior:contain}
+header,.flex,.result,.line{display:flex;align-items:center;justify-content:space-between;gap:7px}
+.flex>*{flex:1;min-width:0}header{position:sticky;top:0;background:#0e1723;z-index:1;padding:12px 0 9px}
+h1,h2{margin:0;line-height:1.3;letter-spacing:-.3px}h1{font-size:19px;margin-right:auto}h2{font-size:14px}
+header b{font-size:11px;letter-spacing:.15px}small,b,label,summary{font-size:12px}
+small{color:var(--muted)}b,#progress,#info30,#status25{color:var(--mint)}
+section,details{padding:10px 0;border-top:1px solid var(--line)}
+details[open]>summary{margin-bottom:8px}summary{font-size:13px;color:#dbe7f7}summary::marker{color:var(--mint)}
+button,select,input,textarea{font:inherit;font-weight:500;border-radius:8px;background:#1d2d40;color:#f5f8ff;border:1px solid #40526a;padding:7px 9px;min-width:0}
+button,summary{cursor:pointer;font-weight:600}button:hover{background:#304b66}button:disabled{opacity:.48;cursor:default}
+button.primary,#chip{background:var(--mint);color:#072b25;border:0;font-weight:700;padding:9px 11px}
+button.primary:hover,#chip:hover{background:#b1ffe3}#chip{font-size:13px}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+input[type=checkbox]{accent-color:var(--mint);vertical-align:middle;margin:0 5px 2px 0}
+input[type=number]{width:68px}label{display:block;margin:6px 0}select,textarea,.wide{width:100%}textarea{resize:vertical}select{margin:6px 0}
+#abort30,#halt13,#stop{background:#803434;color:white;border:1px solid #ffb0ac;border-radius:9px;font-weight:700}
+#abort30,#halt13{min-width:150px;width:100%;padding:10px;margin-bottom:5px}#stop{flex:0 0 auto}
+#note{color:#d4e5f4;white-space:pre-line;font-size:12px;padding:6px 0}
+#note:empty,#progress:empty,#info30:empty,#plan:empty,#stop:disabled,#place:disabled{display:none}
+#plan,#found{max-height:172px;overflow:auto;scrollbar-width:thin}
+#rule{font-size:12px;color:#c5d6e6;margin-top:6px}
+#teams36{border:1px solid #386359;border-radius:10px;background:#11282c;padding:8px;margin:7px 0}
+#teams36 small{display:block}#teams36 label{font-weight:600;margin:8px 0 0}
 #teams36 select{font-size:12px;margin:4px 0 0}#teams36 select:invalid{border-color:#efbe70}
 #teams36 .counts{color:#d0e8e5;margin-top:7px}
-.result{padding:6px 4px;border-bottom:1px solid #2b394c;font-size:13px}.result strong{flex:1}.result b{min-width:34px}.result button{padding:2px 7px;font-size:11px}.buy{color:#ffd38c}
-[hidden]{display:none!important}.grid{display:grid;grid-template-columns:1fr;gap:0 24px}
-${live?'':'@media(min-width:760px){.grid{grid-template-columns:1fr 1fr}}'}
-main{max-height:calc(100vh - 90px)}#main{width:min(440px,calc(100vw - 24px));overflow-wrap:anywhere}
-#main:lang(en){font-family:"Segoe UI",Arial,sans-serif}
-#main:lang(en) button{line-height:1.3}
-#main:lang(en) label{font-size:13px}
-#language31{flex:none;width:102px;padding:7px;margin:0;border-color:#51637e}
-#hide{flex:none;white-space:nowrap}header{flex-wrap:wrap;margin-bottom:7px}
-#langNote31{display:block;margin:0 0 10px}
-#n30{max-width:78px}#times30{min-width:0}
-@media(max-width:412px){header,.flex{flex-wrap:wrap}#times30{flex-basis:65%!important}}
+.result{padding:5px 2px;border-bottom:1px solid #2b394c;font-size:12px}.result strong{flex:1}.result b{min-width:29px}
+.result button,#names40 button{padding:2px 7px;font-size:11px}.buy,.risk{color:#ffce90}
+#names40{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}#promos40 label{display:flex;align-items:center;gap:4px;padding:5px 2px;border-bottom:1px solid #24374a}
+#promos40 small{margin-left:auto}#language31{flex:none;width:87px;padding:5px;margin:0}
+#hide{white-space:nowrap;padding:5px 8px}#n30{flex:0 1 54px}#times30{min-width:0}#run30{flex:1.1}
+#batch30{border:1px solid #315c58;background:#122e31;border-radius:12px;padding:9px 11px;margin-bottom:10px}
+#batch30 label{margin-bottom:0}#daily30{padding:6px 10px}
+#info30,#syncStatus,#progress,#age{display:block;font-size:12px;white-space:pre-line}
+#info30:not(:empty),#syncStatus:not(:empty),#progress:not(:empty){margin-top:5px}
+#sbc40{padding:10px 0 6px}#title40{font-size:16px}#criteria40{font-size:12px;padding:5px 8px;white-space:nowrap}
+#club40 button{font-size:12px;padding:6px 9px}#club40 .line{flex-wrap:wrap}
+#shelf25 .flex,#marketBox27 .flex{margin:5px 0}#arrivals35,#resume,#place{margin-top:5px}
+#settings40{scroll-margin-top:60px}
+#main details details:last-child{padding-bottom:0}#main summary{line-height:1.6}
+#main>details>summary{font-size:13px;font-weight:650}
+#main>details[open]>summary{color:var(--mint)}
+.children43{margin:4px 0 3px 4px;padding:2px 0 3px 14px;border-inline-start:2px solid #355a60}
+.children43>details{border-color:#293c4c;padding:8px 0}
+.children43>details>summary{font-size:12px;color:#cee0ee;font-weight:500}
+.children43>details>summary::marker{color:#8ca9bb}
+.children43>details[open]>summary{color:#f4f8ff;font-weight:600}
+#tools40 .children43>button{font-size:12px}
+#tools40 #age{margin-bottom:8px}
+#tools40 #dbInfo:not(:empty){display:block;margin:4px 0 8px}
+#tools40 #clear{margin-top:5px;color:#ffd5c6}
+#help43{border-top:1px solid #42586a}
+#price43{padding:0 0 10px}
+#price43 a{display:block;background:#132f32;border:1px solid #356160;color:var(--mint);font:600 13px/1.45 "Segoe UI","Malgun Gothic",sans-serif;padding:8px 10px;border-radius:8px;text-align:center;text-decoration:none}
+#price43 a:hover{background:#1e4446;text-decoration:underline}
+#price43 small{display:block;margin-top:4px}
+#scores43{font-variant-numeric:tabular-nums}
+#scores43 summary b{float:right;font-weight:500}
+#scores43 .scoreCard{border-radius:10px;padding:9px 10px;margin:7px 0 0;border:1px solid #32465b;background:#121f2d}
+#scores43 .scoreCard small{display:block;margin:4px 0}
+#scores43 button{padding:6px;font-size:12px;margin-top:4px}
+#scores43 .scoreRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(50px,auto) minmax(73px,auto);gap:8px;padding:2px 0;align-items:baseline;font-size:12px}
+#scores43 .scoreRow span:not(:first-child){text-align:right;white-space:nowrap}
+#scores43 .scoreRow span:nth-child(2){color:var(--muted)}
+#scores43 .scoreTotal{padding:0 0 5px;margin:0 0 4px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600}
+#scores43 .scoreTotal span:last-child{color:var(--mint);font-size:15px}
+#scores43 .scoreNet{margin:0 0 5px;padding:5px 0 7px;border-bottom:1px solid var(--line);font-weight:600;color:var(--mint)}
+#scores43 .scoreNet span:last-child{font-size:15px}
+#scores43 .scoreTotal:has(+.scoreNet){margin:0;padding-bottom:0;border-bottom:0}
+#scores43 .scoreTotal:has(+.scoreNet) span:last-child{color:inherit}
+#scores43 details{padding:5px 0 0;margin-top:4px;border-top:1px solid var(--line)}
+#scores43 details summary{font-weight:500;font-size:12px}
+#scores43 .scoreMinor{margin-left:4px;padding-left:10px;border-inline-start:2px solid #355a60}
+#scoreMsg43:not(:empty){display:block;margin-top:6px;color:var(--mint)}
+#scoreMsg43.warn,#scores43 .warn{color:#ffcf93}
+@media(max-width:390px){header,.flex,.line{flex-wrap:wrap}#times30{flex-basis:54%}header b{display:none}}
 </style>
-<button id="abort30" hidden style="width:100%;display:block;background:#803436;border:1px solid #ffb0ac;color:white;font-weight:bold;margin-bottom:5px">반복 중지</button><button id="halt13" hidden style="display:block;width:100%;min-width:148px;background:#803436;color:white;border:1px solid #ffb0ac;padding:10px;font-weight:bold;margin-bottom:5px">클럽 수집 중지</button><button id="chip" hidden>SBC Studio</button><main id="main">
-<header><div><b>RRB &nbsp; / &nbsp; FC 27 &nbsp; · &nbsp; 0.3.7</b><h1>SBC Studio</h1></div><div class="flex"><select aria-label="Language / 언어" id="language31"><option value="en">English</option><option value="ko">한국어</option></select><button id="hide">접기</button></div></header><small id="langNote31">EA 웹앱 언어는 영어로 설정하세요.</small>
-<div class="grid"><div>
-<section><div class="flex"><h2 id="count"></h2><button id="scan">클럽 수집</button></div>
-<button class="wide" id="arrivals35" hidden>최근 입고 반영 · 첫 페이지만</button>
-<div id="progress" role="status" style="color:#83f1cb;font-size:13px;margin:5px 0"></div><button class="wide" id="resume" hidden>이어서 수집</button><small id="age"></small><label><input id="active" type="checkbox" checked> 수집 시 활성 스쿼드 보호</label><small id="syncStatus"></small><div id="pending12"></div><details id="history12" hidden><summary>최근 카드 이동</summary><small id="historyRows12" style="white-space:pre-line"></small></details>
-<div class="flex"><button id="list">챌린지 조회</button><button id="demo">연습 모드</button></div>
-<button id="directory" class="wide">국적·리그·구단 DB 갱신</button><small id="dbInfo"></small><small id="available"></small></section>
-<details id="packs37" hidden></details>
+<button id="abort30" hidden>반복 중지</button><button id="halt13" hidden>클럽 수집 중지</button><button id="chip" hidden>SBC Studio</button>
+<main id="main">
+<header><h1>SBC Studio <b>0.4.4</b></h1><select aria-label="Language / 언어" id="language31"><option value="en">English</option><option value="ko">한국어</option></select><button id="hide">접기</button></header>
 <section id="batch30" hidden>
-<div class="flex"><b>여러 번 해결</b><small style="text-align:right;color:#ffd38c">보유 카드 자동 제출</small></div>
-<div class="flex"><select id="times30" style="flex:2" aria-label="반복 방식"><option value="count">횟수 지정</option><option value="until">보유 조합 소진까지</option></select><input aria-label="반복 횟수" id="n30" type="number" min="1" step="1" value="3"></div>
-<button class="primary wide" id="run30">열린 SBC 반복 제출</button>
-<label><input type="checkbox" id="login30" disabled> 로그인 시 데일리 브론즈·실버 자동 출석</label>
-<button id="daily30" class="wide">지금 출석하기 · 각각 남은 최대 3회</button>
-<small id="info30" role="status" style="display:block;color:#83f1cb;white-space:pre-line;margin:7px 0">출석 대상은 브론즈·실버 두 종뿐입니다.</small>
-<small>제출한 선수는 영구 소모됩니다. 등급별 일반 5장 유지 · 추가 구매 없음 · 자동 조작 시 EA 제재 위험</small>
+<div class="line"><div><h2>데일리 출석</h2><small>브론즈·실버 각 최대 3회</small></div><button id="daily30" class="primary">지금 출석</button></div>
+<label><input type="checkbox" id="login30" disabled>로그인 시 자동 출석</label>
+<small id="info30" role="status"></small>
 </section>
-<section id="shelf25" hidden><b>바로가기 &nbsp; / &nbsp; 로그인 추천</b>
-<div class="flex"><select style="flex:3" id="recent25" aria-label="최근 본 SBC"></select><button id="again25">열기</button></div>
-<div class="flex"><button id="pin25">로그인 추천 등록</button><button id="remove25">기록 삭제</button></div>
-<small id="order25"></small><button id="run25" class="wide">등록한 SBC 조합 보기</button>
-<small id="status25" role="status" style="display:block;color:#83f1cb"></small><div id="results25"></div></section>
-<section><b>01 &nbsp; 챌린지 선택</b><div class="flex" id="autoBox"><label><input type="checkbox" id="follow" checked> 열린 SBC 자동 인식</label><button id="detect">현재 화면 읽기</button></div><select id="pick"></select><div id="rule"></div>
+<section id="sbc40">
+<select id="pick" hidden aria-label="SBC"></select>
+<div class="line"><h2 id="title40">SBC를 열면 자동으로 읽습니다.</h2><button id="criteria40">사용 기준</button></div>
+<div id="actions40" hidden>
+<div id="rule"></div>
 <div id="teams36" hidden><b>동명 구단 선택</b>
 <small>이 SBC에만 적용됩니다. 웹앱을 새로고침하면 초기화됩니다.</small>
 <div id="teamFields36"></div></div>
-<button id="open" class="wide">웹앱에서 선택한 SBC 열기</button></section>
-<section><div class="flex"><b>02 &nbsp; 카드 사용 기준</b><label>최대 OVR <input id="cap" type="number" min="45" max="99" value="83"></label></div>
-<p>조합 계산 시 사용 가능한 일반 브론즈·실버·골드를 각각 5장 이상 남깁니다. 5장 이하면 그 등급은 쓰지 않습니다.</p>
+<div class="flex" id="solveBar40"><button class="primary" id="solve">조합 찾기</button></div>
+<div class="flex" id="repeat40"><select id="times30" aria-label="반복 방식"><option value="count">횟수 지정</option><option value="until">보유 조합 소진까지</option></select><input aria-label="반복 횟수" id="n30" type="number" min="1" step="1" value="3"><button id="run30">반복 제출</button></div>
+</div>
+<small id="pointStatus41" role="status"></small>
+<div class="flex"><div id="note" role="status"></div><button id="stop" disabled>중지</button></div>
+<button id="place" class="primary wide" disabled>빈칸에 배치 / 이어서 배치</button>
+<div id="plan"></div>
+<small id="warning" class="risk">출석·반복은 자동 제출됩니다. 선수 영구 소모 및 EA 제재 위험이 있습니다.</small>
+</section>
+<section id="club40"><div class="line"><h2 id="count"></h2><button id="scan">클럽 수집</button></div>
+<div id="progress" role="status"></div><button class="wide" id="resume" hidden>이어서 수집</button>
+<small id="syncStatus"></small><div id="pending12"></div>
+<button class="wide" id="arrivals35" hidden>최근 입고 반영 · 첫 페이지만</button>
+</section>
+<div id="price43" hidden></div>
+<details id="scores43" hidden></details>
+<details id="packs37" hidden></details>
+<details id="settings40"><summary>자동화 설정</summary>
+<div class="children43">
+<b>카드 사용 기준</b>
+<div id="limits40"><label id="maxOvr40">최대 OVR <input id="cap" type="number" min="45" max="99" value="78"></label></div>
 <label><input type="checkbox" id="trade"> 거래 가능 카드도 허용</label>
 <label><input type="checkbox" id="market" checked> 보유 조합을 못 찾으면 구매 후보 추천</label>
 <label><input type="checkbox" id="totw"> 이주의 팀 필수 조건에만 TOTW 사용 허용</label>
-<button class="wide" id="bio">열린 선수 상세에서 희귀도·점수 반영</button>
-<small>임대·진화 및 기타 특수 카드는 제외합니다. 지킬 선수는 이름으로 지정하세요.</small>
-<label>보호 선수 · 쉼표로 구분</label><textarea id="protect" rows="2" placeholder="예: Maguire, Mainoo"></textarea></section>
+<small>등급별 일반 카드 5장을 남깁니다. 자동 제출에는 특수 카드를 쓰지 않습니다.</small>
+<section><b>선수 보호</b>
+<label><input id="active" type="checkbox" checked> 수집 시 활성 스쿼드 보호</label>
+<label><input id="icons40" type="checkbox" checked> 아이콘 보호</label>
+<label><input id="heroes40" type="checkbox" checked> 영웅 보호</label>
+<b>프로모별 보호</b>
+<div id="promos40"></div>
+<small>새 종류는 기본 보호합니다. 보호를 해제한 특수 카드는 조직력 조건이 없는 수동 조합에서만 사용할 수 있습니다. 임대·진화·미확인 카드는 항상 제외합니다.</small>
+</section>
+<details><summary>개별 선수 보호</summary>
+<textarea id="protect" hidden></textarea><div id="names40"></div>
+<input id="filter" class="wide" placeholder="영문 선수명·국적·리그·구단 또는 OVR"><div id="found"></div></details></div>
+</details>
+<details id="tools40"><summary>보조 기능</summary>
+<div class="children43">
+<small id="age"></small>
+<details id="history12" hidden><summary>최근 카드 이동</summary><small id="historyRows12" style="white-space:pre-line"></small></details>
+<button id="directory" class="wide">국적·리그·구단 DB 갱신</button><small id="dbInfo"></small>
+<details id="shelf25" hidden><summary>바로가기 &nbsp; / &nbsp; 로그인 추천</summary>
+<div class="flex"><select style="flex:3" id="recent25" aria-label="최근 본 SBC"></select><button id="again25">열기</button></div>
+<div class="flex"><button id="pin25">로그인 추천 등록</button><button id="remove25">기록 삭제</button></div>
+<small id="order25"></small><button id="run25" class="wide">등록한 SBC 조합 보기</button>
+<small id="status25" role="status" style="display:block;color:#83f1cb"></small><div id="results25"></div></details>
 <details id="marketBox27"><summary>구매 추천 · 선수 DB와 가격</summary>
 <small id="db27"></small>
 <div class="flex"><button id="import27">CSV 가져오기</button><button id="clear27">후보 DB 초기화</button></div>
@@ -89,46 +165,98 @@ main{max-height:calc(100vh - 90px)}#main{width:min(440px,calc(100vw - 24px));ove
 <small>이름,OVR,국가ID,리그ID,클럽ID,포지션,가격</small>
 <textarea rows="3" id="extra" placeholder="Reitz,77,21,19,112172,CM/CDM,900"></textarea>
 <small>일반 후보는 추정치로도 표시됩니다. 특수 카드는 확인된 정보만 사용하세요.</small></details>
-<details><summary>선수 검색 및 목록 관리</summary><input id="filter" class="wide" placeholder="영문 선수명·국적·리그·구단 또는 OVR"><div id="found"></div><button id="clear">저장한 클럽 목록 삭제</button></details>
-</div><div>
-<section><b>03 &nbsp; 스쿼드 계산</b>
-<div class="flex"><button class="primary" id="solve">조합 찾기</button><button id="stop" disabled>중지</button></div>
-<div id="note" role="status"></div><div id="plan"></div>
-<button id="place" class="primary wide" disabled>빈칸에 배치 / 이어서 배치</button>
-<small id="warning">일반 배치는 미제출 · 반복과 출석은 자동 제출 · 자동 구매 없음 · EA 규정상 자동 조작은 제재 위험이 있습니다.</small>
-</section>
-<details><summary>사용 방법과 한계</summary>
+<button id="clear">저장한 클럽 목록 삭제</button></div></details>
+<details id="help43"><summary>사용 방법과 한계</summary><small id="langNote31">EA 웹앱 언어는 영어로 설정하세요.</small>
 <p>영문 웹앱에서 원하는 SBC를 연 뒤 조합 찾기를 누르세요. 자동 조작 중에는 다른 메뉴를 누르지 마세요.</p>
 <p>선택한 미션을 직접 열어 둬도 됩니다. 기존 카드가 일치하면 빈칸만 채우며 중지하면 이미 배치한 카드는 남습니다. 마지막 조건 판정은 웹앱에서 확인하세요.</p>
 <p>팀 평점 하한은 산술평균으로 검사합니다. 상한이 있으면 안전하게 각 카드도 해당 수치 이하로 제한합니다. 조직력은 일반 카드 기준 추정치입니다. 탐색 실패는 불가능하다는 증명이 아닙니다. 확인된 제출은 즉시 차감합니다. EA 총수 차이만으로 명단을 바꾸지 않습니다. 결과 미확정 카드는 조합에서 보류합니다. 보류 내역을 펼쳐 실제 결과를 확인하세요. 저장된 선수가 0장일 때만 자동 수집합니다. 필요할 때 전체 갱신을 누르세요. 구매한 선수는 클럽으로 보내고 거래 가능 카드도 허용하세요.</p></details>
-</div></div></main>`
+</main>`
 const language31=await StudioLanguage.attach(root,live)
 // Attach only after localization to avoid a flash of the Korean template.
 document.body.append(host)
+const mini=live?Compact40.mount({root,host,$,language31,stop:()=>$('stop').click()}):null
+function position40(){
+ if(!live||typeof window==='undefined'||mini?.active())return
+ const rect=selector=>document.querySelector(selector)?.getBoundingClientRect()
+ const pitch=rect('.ut-squad-pitch-view.sbc')||rect('.ut-squad-overview.ui-layout-left')
+ const rail=rect('.ut-navigation-container-view.ui-layout-right')
+ const left=pitch?.width?pitch.left:Math.min(112,window.innerWidth*.08)
+ const right=rail?.width&&rail.left>190?rail.left:window.innerWidth
+ const width=Math.min(394,Math.max(0,right-16))
+ const x=pitch?.width?left+(pitch.width-width)/2:left
+ host.style.left=Math.round(Math.max(8,Math.min(x,right-8-width)))+'px'
+ // Keep a fixed top inset. Panel height changes with results, warnings and
+ // collapsed sections. Feeding it back into top makes the controls drift.
+ $('main').style.width=width+'px'
+}
+if(typeof window!=='undefined')window.addEventListener('resize',position40)
+const canonical41=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?
+ Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x)
 const ask31=message=>confirm(language31.translate(message))
+// In 0.4.2 only an empty-key movement could set this flag. It could
+// outlive its hold. Recover only a reconciled list with a matching receipt.
+const unidentified43='이동한 카드 식별 불가'
+function resolvedLegacy43(data){
+ if(data.dirty!==unidentified43||data.inventoryVersion!==4||!data.club||
+    !Array.isArray(data.moves12)||data.moves12.length||!data.pool?.length)return false
+ const last=data.log12?.[0]
+ if(!last||last.text!==data.change||last.at!==data.date||!last.names?.length)return false
+ const summary=last.text.match(/^(SBC 제출 · 제외|클럽 입고 · 추가) (\d+)장 · 현재 (\d+)장$/)
+ return !!summary&&+summary[2]===last.names.length&&+summary[3]===data.pool.length&&
+  data.log12.some(row=>row.text?.startsWith('SBC 제출 · 제외 ')&&row.names?.length)
+}
+// Store explicit choices independently of roster writes. A scan from a
+// different tab must not revert a later protection choice.
+const promoKey44=(club,key)=>'studio.promo44.'+JSON.stringify([club,key])
+const archiveKey44=club=>'studio.known44.'+club
+async function restorePromos44(data){
+ if(!data.club)return
+ let p=data.protection40
+ if(p?.club!==data.club||!p.known?.length){
+  // Older inventories may have a readable rarity but no policy record yet.
+  const known=Protection.groups((data.pool||[]).filter(q=>q.special)).filter(g=>g.kind==='promo').map(g=>g.key)
+  if(!known.length)return
+  p={club:data.club,known,allowed:[],fresh:known}
+ }
+ const keys=p.known.map(k=>promoKey44(data.club,k))
+ const prefs=await chrome.storage.local.get(keys)
+ const allowed=new Set(p.allowed),decided=new Set()
+ for(const [i,k] of p.known.entries()){
+  const protect=prefs[keys[i]]
+  if(typeof protect!=='boolean')continue
+  decided.add(k)
+  if(protect)allowed.delete(k)
+  else allowed.add(k)
+ }
+ if(decided.size)data.protection40={...p,allowed:p.known.filter(k=>allowed.has(k)),fresh:p.fresh.filter(k=>!decided.has(k))}
+}
 async function readStudio(){
  const data=(await chrome.storage.local.get('studio')).studio||{}
  // A failed scan or unrecognized move used to schedule another scan. Keep
  // the last saved cards and leave unseen players out until a manual refresh.
  if(data.delta||data.dirty==='SBC 수량 확인')data.dirty='이전 버전 미확정 변동 확인 필요'
+ else if(resolvedLegacy43(data))data.dirty=''
  else if(data.dirty==='카드 이동 식별 불가'||data.dirty?.startsWith('갱신 미완료 · ')){
   data.change=data.dirty+' · 저장된 명단 사용 중'
   data.dirty=''
  }
+ await restorePromos44(data)
  return data
 }
 let saved=live?await readStudio():{},demo=!live,plan=null,busy=false,stop=false
+let scores43,price43
 const hasInventory=()=>Array.isArray(saved.pool)&&saved.pool.length>0
 function inventoryIssue(){
  if(!hasInventory())return ''
  const account=Web.clubName()
  if(account&&account!==saved.club)return '클럽 변경 감지'
  if(saved.dirty)return saved.dirty
+ if(saved.moves12?.some(m=>m.unidentified&&!m.keys.length))return unidentified43
  if(saved.inventoryVersion!==4)return '이전 버전 명단'
  if($('active').checked&&!saved.hasActiveScan)return '활성 보호 변경'
  return ''
 }
-const save=()=>live?chrome.storage.local.set({studio:saved}):null,log=s=>{$('note').textContent=s;if(scanning)$('progress').textContent=s};let scanning=false
+const save=()=>live?chrome.storage.local.set({studio:saved}):null,log=s=>{mini?.note(s);$('note').textContent=s;if(scanning)$('progress').textContent=s};let scanning=false
 let db=live?(await chrome.storage.local.get('clubDirectory24')).clubDirectory24:null
 Solver.setDirectory(db&&Object.keys(db.groups).length===db.total?db:null)
 function dbStatus(){
@@ -185,7 +313,76 @@ function displayClubs(d){
  }).join(' · ')
  wrap.append(summary)
 }
+// Protection choices belong to one club. An unseen edition has no opt-in.
+function policy40(){
+ const p=saved.protection40
+ if(!p||p.club!==saved.club)return {club:saved.club,known:[],allowed:[],fresh:[]}
+ return p
+}
+function inventory40(next,prev=policy40()){
+ const same=prev.club===next.club,known=same?prev.known:[]
+ const fresh=Protection.groups(next.pool,known).filter(g=>g.fresh).map(g=>g.key)
+ next.protection40={club:next.club,known:[...known,...fresh],allowed:same?prev.allowed:[],fresh}
+}
+function policyOptions40(){
+ const {known,allowed}=policy40()
+ return {active:$('active').checked,icons:$('icons40').checked!==false,heroes:$('heroes40').checked!==false,
+  promos:known.filter(key=>!allowed.includes(key)),known}
+}
+function manualPool40(mission){
+ const all=pool()
+ if(demo||!mission.dynamic||mission.chem!==0||mission.score||Web.clubName()!==saved.club)return all
+ const policy=policyOptions40()
+ return all.map(q=>{
+  if(!q.special||q.totw||!q.bioLabel||Protection.blocked(q,policy))return q
+  const e=Protection.describe(q)
+  if(!['icon','hero','promo'].includes(e.kind)||e.key!==Protection.read(null,{special:true},q.bioLabel).edition.key)return q
+  return {...q,manualSpecial:true}
+ })
+}
+const protectedNames40=()=>[...new Set($('protect').value.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean))]
+function protections40(){
+ const p=policy40(),wrap=$('promos40'),owner=live&&Web.clubName()
+ wrap.replaceChildren()
+ const rows=Protection.groups(saved.pool||[],p.known)
+ for(const g of rows){
+  if(!['promo','unknown'].includes(g.kind))continue
+  const label=document.createElement('label'),field=document.createElement('input'),name=document.createElement('span'),count=document.createElement('small')
+  field.type='checkbox';field.dataset.policy=g.key
+  field.checked=!p.allowed.includes(g.key)||!p.known.includes(g.key)
+  field.disabled=busy||g.kind==='unknown'||!owner||owner!==saved.club
+  name.textContent=g.kind==='unknown'?'미확인 특수 카드':g.label
+  count.textContent=(p.fresh.includes(g.key)||g.fresh?'NEW · ':'')+g.count
+  field.onchange=()=>{
+   if(busy||Web.clubName()!==saved.club||g.kind!=='promo')return
+   const state=policy40(),allowed=new Set(state.allowed)
+   if(field.checked)allowed.delete(g.key)
+   else allowed.add(g.key)
+   const known=[...new Set([...state.known,g.key])]
+   saved.protection40={...state,allowed:known.filter(k=>allowed.has(k)),known,fresh:state.fresh.filter(k=>k!==g.key)}
+   changed('promo')
+   return chrome.storage.local.set({[promoKey44(saved.club,g.key)]:field.checked}).catch(()=>log('로컬 저장 실패'))
+  }
+  label.append(field,name,count);wrap.append(label)
+ }
+ if(!rows.some(g=>g.kind==='promo'||g.kind==='unknown')){
+  const hint=document.createElement('small');hint.textContent='클럽을 수집하면 발견한 프로모가 여기에 표시됩니다.';wrap.append(hint)
+ }
+ $('names40').replaceChildren()
+ for(const name of protectedNames40()){
+  const button=document.createElement('button')
+  button.textContent=name+' ×';button.disabled=busy
+  button.onclick=()=>{if(busy)return;$('protect').value=protectedNames40().filter(n=>n!==name).join(', ');changed()}
+  $('names40').append(button)
+ }
+}
+$('criteria40').onclick=()=>{
+ const panel=$('settings40')
+ panel.open=true;panel.scrollIntoView({block:'start'})
+}
 function display(){
+ protections40()
+ scores43?.refresh()
  if(live)$('packs37').hidden=demo
  const pending=live&&!demo&&Web.pending()
  dbStatus();$('resume').hidden=!pending
@@ -201,21 +398,27 @@ function display(){
  const issue=demo?'':inventoryIssue()
  $('arrivals35').hidden=demo||!hasInventory()||!!pending||!!issue
  $('arrivals35').disabled=busy
- $('syncStatus').textContent=demo?'':issue?issue+' · 전체 갱신을 눌러 명단을 확인하세요.':pending12().length?'미확정 카드는 조합에서 제외 · 실제 결과를 확인하세요.':!hasInventory()?'조합을 찾을 때 클럽을 자동 수집합니다.':saved.change||''
+ // The progress line already contains the latest scan on this tab. Keep
+ // sync warnings visible, and restore the saved summary after a reload.
+ const summary=saved.change||'',progress=$('progress').textContent
+ const repeated=progress&&(progress===summary||progress===language31.translate(summary))
+ $('syncStatus').textContent=demo?'':issue?issue+' · 전체 갱신을 눌러 명단을 확인하세요.':pending12().length?'미확정 카드는 조합에서 제외 · 실제 결과를 확인하세요.':!hasInventory()?'조합을 찾을 때 클럽을 자동 수집합니다.':repeated?'':summary
  show12()
  $('history12').hidden=demo||!saved.log12?.length||saved.club!==Web.clubName()
  $('historyRows12').textContent=(saved.log12||[]).map(x=>x.at+' · '+x.text+'\n'+x.names.join(', ')).join('\n\n')
- $('demo').textContent=demo?'내 클럽으로':'연습 모드'
- for(let id of ['scan','list','open','clear','quotes'])$(id).disabled=demo||busy
+ for(let id of ['scan','clear','quotes'])$(id).disabled=demo||busy
  const d=sets[index()]
  $('marketBox27').hidden=demo; $('platform27').disabled=busy||demo; $('shelf25').hidden=!live||demo
  $('batch30').hidden=!live||demo
  $('login30').disabled=busy||!$('login30').dataset.ready
  $('n30').disabled=busy||$('times30').value==='until'
- $('autoBox').hidden=!live||demo
- $('autoBox').style.display=!live||demo?'none':'flex'
- $('open').hidden=!!d.dynamic
- $('bio').hidden=demo
+ const current=!!(d.dynamic&&previousScreen&&d.fingerprint===previousScreen)
+ $('actions40').hidden=!current
+ const holder=$(current?'solveBar40':'limits40')
+ if($('maxOvr40').parentElement!==holder)holder.prepend($('maxOvr40'))
+ $('title40').textContent=current?d.name:'SBC를 열면 자동으로 읽습니다.'
+ $('repeat40').hidden=!!d.score||!!d.errors?.length||!!needsClub(d)
+ position40()
  $('solve').textContent=d.score?'점수형 · 직접 진행':'조합 찾기'
  displayClubs(d)
  $('solve').disabled=busy||!!d.score||!!needsClub(d)
@@ -225,9 +428,9 @@ function display(){
 }
 function row(q,pos,container){
  const r=document.createElement('div');r.className='result'+(q.buy?' buy':'')
- for(const [tag,v] of [['b',pos],['strong',q.a+(q.totw?' · TOTW':q.rare?' · Rare':'')],['span',q.r+' · '+(q.points?q.points.toLocaleString()+'점':q.buy?(q.quote==='seen'?'조회 ':q.quote==='manual'?'입력 ':'추정 ')+q.price+' C':q.active?'활성 보호':q.u?'거래 불가':'거래 가능')],['button','보호']]){
+ for(const [tag,v] of [['b',pos],['strong',q.a+(q.special?' · '+Protection.describe(q).label:q.totw?' · TOTW':q.rare?' · Rare':'')],['span',q.r+' · '+(q.points?q.points.toLocaleString()+'점':q.buy?(q.quote==='seen'?'조회 ':q.quote==='manual'?'입력 ':'추정 ')+q.price+' C':q.active?'활성 보호':q.u?'거래 불가':'거래 가능')],['button','보호']]){
  const e=document.createElement(tag);e.textContent=v
- if(tag==='button')e.onclick=()=>{if(busy)return;$('protect').value=[$('protect').value,q.a].filter(Boolean).join(', ');changed()}
+ if(tag==='button')e.onclick=()=>{if(busy)return;$('protect').value=[...new Set([...protectedNames40(),q.a])].join(', ');changed()}
  r.append(e)}
  const labels=SBCDirectory.labels(q)
  r.title=(q.at?'조회 '+new Date(q.at).toLocaleString()+' · ':'')+'국가 / 리그 / 클럽 '+[q.n,q.l,q.c].map((id,j)=>labels[j]?labels[j]+' ('+id+')':id).join(' / ');$(container).append(r)
@@ -235,7 +438,7 @@ function row(q,pos,container){
 function search(){
  $('found').replaceChildren()
  const match=SBCDirectory.playerFilter($('filter').value)
- for(const q of pool().filter(q=>!q.loan&&!q.evo&&!q.special&&match(q)).slice(0,20))row(q,q.pos[0],'found')
+ for(const q of pool().filter(q=>!q.loan&&!q.evo&&match(q)).slice(0,20))row(q,q.pos?.[0]||'–','found')
 }
 function opts(){
  const catalog=$('extra').value.split(/\n/).filter(x=>x.trim()).map(x=>{
@@ -247,30 +450,104 @@ function opts(){
  if(!Number.isInteger(max)||max<45||max>99||prices.some(v=>v<=0))throw Error('OVR 45~99 및 양수 단가를 입력하세요.')
  return {reserve:demo?0:5,max,prices,catalog,totw:$('totw').checked,market:$('market').checked,trade:$('trade').checked,protect:$('protect').value}
 }
-function changed(){
- invalidate();display();log('조건을 반영하려면 조합 찾기를 누르세요.')
- if(!demo){saved.fields={};for(let e of root.querySelectorAll('input:not(#filter):not(#login30):not(#n30):not([data-pack]),textarea'))saved.fields[e.id]=e.type==='checkbox'?e.checked:e.value;save()}
+// Keep frequent edits separate from the inventory. Older installations saved
+// all fields (even the original default cap) in the roster record.
+const fieldKey41='studio.fields41',capKey43='studio.cap43'
+// Single-field writes also avoid saving half-entered numbers or a stale
+// checkbox in another tab. Keep the two older formats as read-only fallbacks.
+const flags44=['trade','market','totw','active','icons40','heroes40','verify27']
+const fieldIds44=[...flags44,'bp','sp','gp','extra','protect','platform27','times30','n30']
+const prefKey44=id=>'studio.pref44.'+id
+function validField44(id,v){
+ if(flags44.includes(id))return typeof v==='boolean'?v:undefined
+ if(id==='times30')return ['count','until'].includes(v)?v:undefined
+ if(id==='platform27')return ['pc','console'].includes(v)?v:undefined
+ if(id==='extra'||id==='protect')return typeof v==='string'?v:undefined
+ if(['bp','sp','gp','n30'].includes(id)&&(typeof v==='string'||typeof v==='number')&&Number.isSafeInteger(+v)&&+v>0)return String(+v)
+}
+async function readFields41(){
+ if(!live)return null
+ const prefs=await chrome.storage.local.get([fieldKey41,...fieldIds44.map(prefKey44)])
+ const fields={...prefs[fieldKey41]}
+ for(const id of fieldIds44){
+  const value=validField44(id,prefs[prefKey44(id)])
+  if(value!==undefined)fields[id]=value
+ }
+ return fields
+}
+function validCap43(v){
+ if(typeof v!=='string'&&typeof v!=='number')return null
+ const n=Number(v)
+ return Number.isInteger(n)&&n>=45&&n<=99?String(n):null
+}
+const readCap43=async()=>live?validCap43((await chrome.storage.local.get(capKey43))[capKey43]):null
+let [fields41,cap43]=await Promise.all([readFields41(),readCap43()])
+const controls41=[...root.querySelectorAll('input:not(#filter):not(#login30):not(#n30):not([data-pack]):not([data-policy]),textarea')].filter(e=>e.id)
+function remember44(id){
+ if(!live||demo)return
+ const field=$(id),v=validField44(id,flags44.includes(id)?field.checked:field.value)
+ if(v===undefined)return
+ fields41[id]=v
+ return chrome.storage.local.set({[prefKey44(id)]:v}).catch(()=>log('로컬 저장 실패'))
+}
+function changed(event){
+ const field=event?.target
+ invalidate()
+ if(!field||field.id==='active')display()
+ else if(sets[index()].clubChoices?.length)displayClubs(sets[index()])
+ // Off the squad screen the cap sits BELOW this message. Replacing a
+ // multi-line status here moves the spinner away from the pointer.
+ if(!live||previousScreen&&!$('solve').disabled)log('조건을 반영하려면 조합 찾기를 누르세요.')
+ if(demo)return
+ if(event==='promo')return
+ // Only explicit, valid OVR edits change this key. A second tab toggling
+ // a checkbox must not restore its own older limit.
+ if(field?.id==='cap'){
+  const value=validCap43(field.value)
+  if(value===null)return
+  cap43=value
+  chrome.storage.local.set({[capKey43]:value}).catch(()=>log('로컬 저장 실패'))
+  return
+ }
+ return remember44(field?.id??'protect')
+}
+function initialCap41(){
+ return cap43??validCap43(fields41?.cap)??validCap43(saved.fields?.cap)??$('cap').defaultValue
 }
 function loadFields(){
- for(let e of root.querySelectorAll('input:not(#filter):not(#login30):not(#n30):not([data-pack]),textarea')){
- const v=demo?undefined:saved.fields?.[e.id]
- if(e.type==='checkbox')e.checked=e.id==='totw'?false:v??e.defaultChecked;else e.value=v??e.defaultValue
- e.oninput=changed
- }}
+ const pref=id=>demo?undefined:validField44(id,fields41?.[id])??validField44(id,saved.fields?.[id])
+ for(const e of controls41){
+  const v=demo?undefined:e.id==='cap'?initialCap41():pref(e.id)
+  if(e.type==='checkbox')e.checked=v??e.defaultChecked
+  else e.value=v??e.defaultValue
+  e.oninput=changed
+ }
+ $('times30').value=pref('times30')??'count'
+ $('n30').value=pref('n30')??'3'
+ $('n30').disabled=busy||$('times30').value==='until'
+ $('platform27').value=pref('platform27')??validField44('platform27',saved.platform27)??'pc'
+}
 async function task(fn){
  if(busy)return
  busy=true;stop=false;if(live)Web.start()
  const locks=[...root.querySelectorAll('button:not(#stop):not(#halt13):not(#hide):not(#chip),input,textarea,select')].filter(e=>!e.disabled)
  locks.forEach(e=>e.disabled=true);$('stop').disabled=false
- try{await fn()}catch(e){log(e.message)}finally{scanning=false;busy=false;locks.forEach(e=>e.disabled=false);$('stop').disabled=true;display()}
+ try{await fn()}catch(e){log(e.message)}finally{mini?.end();scanning=false;busy=false;locks.forEach(e=>e.disabled=false);$('stop').disabled=true;display()}
 }
 const liveIndex=sets.length
 let previousScreen='',candidateScreen='',screenOption=null
-function recognize(force=false){
- if(!live||demo||(!force&&!$('follow').checked))return
- const d=Web.detect()
+function recognize(force=false,d=Web.detect()){
+ if(!live||demo)return
  if(!d){
+  const last=previousScreen
   previousScreen='';candidateScreen=''
+  if(last){
+   $('actions40').hidden=true
+   $('limits40').prepend($('maxOvr40'))
+   $('title40').textContent='SBC를 열면 자동으로 읽습니다.'
+   if(!plan)log('')
+   position40()
+  }
   if(force)throw Error('선수 배치 칸과 조건이 보이는 SBC 세부 화면을 여세요.')
   return
  }
@@ -278,7 +555,10 @@ function recognize(force=false){
  if(!force&&previousScreen===d.fingerprint)return
  previousScreen=candidateScreen=d.fingerprint
  const same=sets[liveIndex]?.fingerprint===d.fingerprint&&index()===liveIndex
- if(!same)invalidate()
+ if(!same){
+  invalidate()
+  $('main').scrollTop=0
+ }
  sets[liveIndex]=d
  if(!screenOption){
   screenOption=new Option('',String(liveIndex))
@@ -291,11 +571,8 @@ function recognize(force=false){
  if(needsClub(d))log(clubPrompt)
  else if(d.errors.length)log('자동 계산 불가 · '+d.errors.join(' / '))
  else if(d.score)log('점수형 SBC는 EA에서 직접 진행하세요. 일반 카드만 사용하고 등급별 5장을 남겨 주세요.')
- else if(!same||!plan)log(d.name+' · '+d.pos.length+'명 인식 완료. 조합 찾기를 누르세요.')
-}
-if(live){
- $('detect').onclick=()=>{if(!busy)try{recognize(true)}catch(e){log(e.message)}}
- setInterval(()=>{if(!busy&&!demo&&chrome.runtime?.id)recognize()},650)
+ else if(d.min>Number($('cap').value))log('최소 OVR '+d.min+' · OVR 상한을 확인하세요.')
+ else if(!same||!plan)log('')
 }
 
 for(let g of groups){let group=document.createElement('optgroup');group.label=g
@@ -304,14 +581,120 @@ for(let g of groups){let group=document.createElement('optgroup');group.label=g
 if(!live)$('active').parentElement.hidden=true;$('pick').value='7';$('pick').onchange=changed
 $('hide').onclick=()=>{$('main').hidden=true;$('chip').hidden=false}
 $('chip').onclick=()=>{$('main').hidden=false;$('chip').hidden=true}
-if(live)chrome.runtime.onMessage.addListener(m=>{if(m.toggle)$($('main').hidden?'chip':'hide').click()})
+if(live)chrome.runtime.onMessage.addListener(m=>{if(m.toggle){if(mini?.active())mini.toggle();else $($('main').hidden?'chip':'hide').click()}})
 $('halt13').onclick=$('stop').onclick=()=>{stop=true;if(live)Web.stop();$('halt13').disabled=true;log(scanning?'수집 중지 요청 · 기존 명단 유지':'중지 요청됨')}
 $('filter').oninput=search
-$('demo').onclick=()=>{for(let e of $('pick').options)e.disabled=false;demo=!demo;previousScreen='';if(screenOption){screenOption.disabled=demo;if(demo&&index()===liveIndex)$('pick').value='7'}loadFields();invalidate();display();search();log(demo?'연습 모드 · 웹앱 조작 없음':'내 클럽 모드')}
-$('clear').onclick=()=>{if(ask31('로컬에 저장된 선수 목록만 삭제할까요?')){Web.discard();delete saved.pool;delete saved.scanHistory;delete saved.date;delete saved.delta;delete saved.auditedAt;delete saved.changes;delete saved.change;delete saved.dirty;receipt=null;transfers12=[];delete saved.moves12;delete saved.log12;$('progress').textContent='';save();invalidate();display();search();log('로컬 목록 삭제 완료')}}
+$('clear').onclick=async()=>{
+ if(busy||!ask31('로컬에 저장된 선수 목록만 삭제할까요?'))return
+ Web.discard();revision++
+ for(const k of ['pool','scanHistory','date','delta','auditedAt','changes','change','dirty','moves12','log12'])delete saved[k]
+ receipt=pointTicket41=pointBase41=review14=null;transfers12=[]
+ $('progress').textContent=$('pointStatus41').textContent=''
+ try{await Promise.all([save(),scores43?.clear(saved.club)]);log('로컬 목록 삭제 완료')}
+ catch{log('로컬 저장 실패')}
+ invalidate();display();search()
+}
 
 let revision=0,receipt=null,lastSection='',syncing=false
-let review14=null
+let review14=null,pointBase41=null,pointTicket41=null,reviewSeq43=0
+function pointPicker41(){
+ const picker=PackPoints.manualPicker()
+ if(picker?.clean&&picker.club===saved.club&&Number.isSafeInteger(picker.current)&&
+    picker.current>=0&&Number.isSafeInteger(picker.target)&&picker.target>picker.current)pointBase41=picker
+ return picker
+}
+function startReview41(){
+ const p=pointPicker41()
+ const base=pointBase41
+ if(!p?.total||p.club!==saved.club){review14=null;return}
+ const same=base?.name===p.name&&base.club===p.club&&base.target===p.target
+ review14={...p,before:same?base.current:null,time:Date.now(),sequence:++reviewSeq43}
+}
+function pointSnapshot41(name,dialog){
+ const p=review14,view=PackPoints.manualReview()
+ if(!p||p.name!==name||p.club!==saved.club||Date.now()-p.time>300000)return null
+ const count=dialog?Number(dialog[1].replaceAll(',','')):view?.count
+ if(!count||count!==p.total||view&&view.count!==count)return null
+ const points=dialog?Number(dialog[2].replaceAll(',','')):view?.points
+ const exact=Number.isSafeInteger(points)&&points>0&&(!view?.points||view.points===points)&&Number.isSafeInteger(p.before)
+ const wanted=exact?Math.min(p.target,p.before+points):null
+ return {...p,points,wanted,rewardOpen:PackPoints.rewardOpen43(),
+  storageOnly:p.storageCount===count&&!p.clubCount,time:Date.now()}
+}
+function watchPoints41(p,move=null,provisional=false){
+ pointBase41=null
+ pointTicket41={...p,move,provisional}
+ $('pointStatus41').textContent=p.name+' · '+(p.storageOnly?'SBC Storage':'Club')+' · '+p.total+'장 결과 확인 중'
+}
+function observePoint43(snap){
+ // Score submissions have their own evidence. Never pass their Claim Rewards
+ // through the generic squad receipt, even when the source is ambiguous.
+ receipt=null
+ const {point:p,name,keys,provisional}=snap
+ const prior=pointTicket41
+ const same=!provisional&&prior?.provisional&&prior.name===name&&prior.club===saved.club&&prior.sequence===snap.sequence
+ const cards=p&&p.clubCount===p.total&&keys.length===p.total&&new Set(keys).size===keys.length?
+  saved.pool.filter(q=>keys.includes(Web.cardKey(q))):[]
+ const exact=!!p&&cards.length===p.total
+ if(same){
+  pointTicket41=null
+  $('pointStatus41').textContent=''
+  if(prior.move&&(!exact||!prior.move.keys.every(k=>keys.includes(k)))){
+   // A changed review cannot identify the submitted players. Never replace
+   // their old hold with different players and then debit those automatically.
+   settle12(prior.move,false)
+   queue12('sbc',name,[])
+   return
+  }
+ }
+ if(p?.storageOnly){watchPoints41(p,null,provisional);return}
+ if(!exact){
+  if(!provisional)queue12('sbc',name,[])
+  // The secondary dialog is optional. Preserve the review's score evidence
+  // without guessing club identities or creating a hold on cancellation.
+  else if(p?.clubCount>0)watchPoints41({...p,unidentified:true},null,true)
+  return
+ }
+ const move=queue12('sbc',name,cards)
+ watchPoints41(p,move,provisional)
+}
+function checkPoints41(finalOnly=false){
+ const t=pointTicket41
+ if(!t)return
+ const club=Web.clubName()
+ if(club&&t.club!==club||t.move&&!pending12().includes(t.move)){
+  pointTicket41=null;$('pointStatus41').textContent='';return
+ }
+ const now=Date.now()
+ if(now-t.time>30000&&!(t.provisional&&now-t.time<=300000&&review14?.sequence===t.sequence&&PackPoints.manualReview())){
+  pointTicket41=null
+  $('pointStatus41').textContent=t.storageOnly?'스토리지 제출 점수 미확인 · 클럽 명단 유지':''
+  return
+ }
+ if(!club)return
+ if(!PackPoints.manualFinal43(t)){
+  if(finalOnly)return
+  if(!PackPoints.manualResult(t)){delete t.since;return}
+  t.since??=now
+  if(now-t.since<480)return
+ }
+ pointTicket41=null
+ review14=null
+ if(t.unidentified){
+  // The submission is confirmed, but a mixed or ambiguous review cannot
+  // prove which cards left the club. Block reuse until reconciliation.
+  settle12(queue12('sbc',t.name,[]),true)
+  $('pointStatus41').textContent=''
+  return
+ }
+ if(t.move){
+  settle12(t.move,true)
+  if(pending12().includes(t.move)){$('pointStatus41').textContent='';return}
+ }
+ if(t.wanted<t.target)pointBase41={name:t.name,club:t.club,target:t.target,current:t.wanted}
+ $('pointStatus41').textContent=t.name+' · '+(t.storageOnly?'SBC Storage':'Club')+' · '+t.total+'장 제출 확인 · '+t.wanted.toLocaleString()+' / '+t.target.toLocaleString()
+}
+
 const pending12=()=>saved.moves12||[]
 function usable12(){
  const all=saved.pool||[]
@@ -370,7 +753,14 @@ function settle12(m,ok,expected=false){
  if(!m||!saved.pool||!pending12().includes(m)||!m.club||saved.club!==m.club||Web.clubName()!==m.club)return
  if(receipt===m)receipt=null
  transfers12=transfers12.filter(t=>t.m!==m)
- if(ok&&!m.keys.length){dirty('이동한 카드 식별 불가');return}
+ // Keep an unknown move blocking only while the move itself is pending.
+ // Do not leave a global flag behind after a cancellation or reconciliation.
+ if(ok&&!m.keys.length){
+  m.unidentified=true
+  saved.change=unidentified43
+  persist12()
+  return
+ }
  let change=m.name+' · 취소 또는 실패 · 명단 유지'
  if(ok){
   const items=new Map(saved.pool.map(q=>[Web.cardKey(q),q]))
@@ -388,6 +778,7 @@ function settle12(m,ok,expected=false){
   saved.log12=[{text:change,at:saved.date,names:m.cards.map(q=>q.a+' '+q.r)},...(saved.log12||[])].slice(0,10)
  }
  saved.moves12=pending12().filter(v=>v!==m)
+ if(!ok&&!m.keys.length&&saved.dirty===unidentified43&&!saved.moves12.some(v=>!v.keys.length))saved.dirty=''
  saved.change=change
  persist12(expected)
 }
@@ -430,6 +821,7 @@ function checkTransfers12(){
 }
 function observeAction(label,snap,button){
  if(!saved.pool||syncing||!saved.club||saved.club!==Web.clubName())return
+ if(snap?.manual){observePoint43(snap);return}
  if(submitLabel.test(label)){
   const keys=snap?.keys||Web.submittedKeys(saved.pool)
   const name=snap?.name||Web.title()||'SBC'
@@ -445,11 +837,18 @@ function observeAction(label,snap,button){
   return
  }
  if(claim12.test(label)){
+  if(pointTicket41){checkPoints41(true);return}
   if(receipt&&snap?.claim&&!receipt.previousClaim&&!receipt.old&&Date.now()-receipt.time<90000)settle12(receipt,true)
   else verifyReceipt(true)
   return
  }
  if(/^(?:cancel|no|cancel submission)$/i.test(label)){
+  if(pointTicket41?.provisional&&Web.title()===pointTicket41.name){
+   const t=pointTicket41
+   if(t.move)settle12(t.move,false)
+   if(Number.isSafeInteger(t.before))pointBase41={name:t.name,club:t.club,target:t.target,current:t.before}
+   pointTicket41=null;$('pointStatus41').textContent='';return
+  }
   if(receipt&&(Web.title()===receipt.name||Web.isSquad12?.()))settle12(receipt,false)
   else if(transfers12.length&&transfers12.at(-1).screen===Web.title())settle12(transfers12.at(-1).m,false)
   return
@@ -488,6 +887,38 @@ function observeAction(label,snap,button){
  m.time=Date.now()
  transfers12.push({m,screen:event.screen||Web.title(),hits:0,latest:true,oldReceipt:event.oldReceipt})
 }
+// When a user opens Player Bio between scans, learn only from a stable,
+// unambiguous, already owned card. This observer never navigates.
+let bioCandidate40=null,bioSaving40=false
+async function observeBio40(section){
+ if(section!=='My Club Players'||busy||bioSaving40||!saved.club||Web.clubName()!==saved.club||!hasInventory()||
+    !document.querySelector('.ut-player-bio-view')){
+  bioCandidate40=null;return
+ }
+ let b
+ try{b=Web.bio(saved.pool)}catch{bioCandidate40=null;return}
+ const {q,edition,fp,label,points}=b
+ if(!q.special||!edition||edition.kind==='unknown'||q.loan||q.evo||q.incomplete||
+   q.bioLabel===label&&q.bioScore===points&&q.edition?.key===edition.key)return
+ if(!bioCandidate40||bioCandidate40.q!==q||bioCandidate40.label!==label||bioCandidate40.fp!==fp){
+  bioCandidate40=b;return
+ }
+ bioSaving40=true
+ try{
+  const check=await readStudio()
+  if(busy||syncing||saved.club!==Web.clubName()||!saved.pool.includes(q)||
+     canonical41(check)!==canonical41(saved))return
+  let confirm
+  try{confirm=Web.bio(saved.pool)}catch{return}
+  if(confirm.q!==q||confirm.label!==label||confirm.fp!==fp)return
+  const next={...saved,pool:saved.pool.map(v=>v!==q?v:{...q,edition,bioLabel:label,bioFingerprint:fp,
+    bioScore:points||0,totw:edition.kind==='totw'})}
+  inventory40(next)
+  saved=next;revision++;invalidate();display();search()
+  log(q.a+' '+q.r+' · '+label+(points?' · '+points.toLocaleString()+'점':''))
+  await save()
+ }finally{bioSaving40=false}
+}
 function watchClub(){
  let pressed=null
  const captureAction=e=>{
@@ -499,35 +930,67 @@ function watchClub(){
    pressed=null
    if(e.button!==0)return
    const name=Web.title()||''
-   if(/^Review Selection$/i.test(label))review14={name,club:saved.club,count:Web.scoreClubCount?.(),time:Date.now()}
-   if(/^confirm$/i.test(label)&&/permanently submit [\d,]+ Players? for [\d,]+ Score/i.test(document.body.innerText)){
-    const same=review14?.name===name&&review14.club===saved.club&&Date.now()-review14.time<300000
-    const keys=same&&review14.count?Web.manualScore?.(saved.pool,review14.count)||[]:[]
-    review14=null
-    pressed={el,label,name,keys,sbc:true,manual:true,evidence:evidence12({name})}
+   if(/^Review Selection\b/i.test(label))startReview41()
+   else if(!review14&&el.closest?.('.ut-one-click-sbc-work-area-item-view'))pointPicker41()
+   const dialog=/^confirm$/i.test(label)&&document.body.innerText.match(/permanently submit ([\d,]+) Players? for ([\d,]+) Score\b/i)
+   if(dialog||/^Confirm Submission$/i.test(label)&&(review14?.name===name||PackPoints.manualReview())){
+    // Save club identities before navigation, including the configuration
+    // where EA skips the secondary confirmation. Recheck at Confirm.
+    const point=pointSnapshot41(name,dialog)
+    const sequence=review14?.sequence
+    let keys=point?.total&&point.clubCount===point.total?Web.manualScore(saved.pool,point.total):[]
+    const prior=pointTicket41
+    // Some dialogs cover the entire review. Only reuse the same review's
+    // keys if its counts and score still match. An ambiguous row returns []
+    // instead of null and must stay unresolved.
+    if(dialog&&keys===null&&prior?.provisional&&prior.move&&prior.sequence===sequence&&
+       prior.name===name&&prior.club===saved.club&&prior.total===point.total&&
+       prior.wanted&&prior.wanted===point.wanted&&prior.points===point.points)keys=prior.move.keys
+    if(dialog)review14=null
+    pressed={el,label,name,keys:keys||[],manual:true,point,provisional:!dialog,sequence}
    }
    else if(submitLabel.test(label))pressed={el,label,name,keys:Web.submittedKeys(saved.pool),sbc:Web.isSquad12?.(),evidence:evidence12({name})}
-   else if(claim12.test(label))pressed={el,label,claim:receipt&&evidence12(receipt).named}
+   else if(claim12.test(label)){
+    if(pointTicket41)checkPoints41(true)
+    pressed={el,label,claim:receipt&&evidence12(receipt).named}
+   }
    else pressed={el,label,event:Web.transferRows(label,el)}
    return
   }
   const snap=pressed?.el===el&&pressed.label===label?pressed:null
   pressed=null
-  observeAction(snap?.manual?'Submit':label,snap,el)
+  observeAction(label,snap,el)
  }
  document.addEventListener('pointerdown',captureAction,true)
  document.addEventListener('click',captureAction,true)
  const tick=()=>{
-  if(syncing||!chrome.runtime?.id||!saved.pool||saved.club!==Web.clubName())return
+  if(syncing||!chrome.runtime?.id||!saved.pool)return
+  const owner=Web.clubName()
+  if(!owner){checkPoints41();return}
+  if(saved.club!==owner){
+   pointBase41=pointTicket41=review14=null;$('pointStatus41').textContent='';return
+  }
   verifyReceipt();checkTransfers12()
+  if(!busy){
+   checkPoints41()
+   if(document.querySelector('.ut-one-click-sbc-header-view--score-value')){
+    const p=pointPicker41()
+    if(p?.clean)review14=null
+   }else if(!pointTicket41&&!document.querySelector('.ut-one-click-sbc-review-view'))pointBase41=review14=null
+  }
   const section=Web.title()||''
+  observeBio40(section).catch(e=>log(e.message))
   if(section!==lastSection){
    if(!busy&&!demo&&pending12().length)display()
    lastSection=section
    if(/^(?:active squad|evolutions)/i.test(section)&&!busy&&!saved.dirty)dirty('보호 선수 확인 필요')
   }
  }
- if(typeof MutationObserver!=='undefined')new MutationObserver(()=>{if(receipt&&!syncing)verifyReceipt()}).observe(document.body,{childList:true,subtree:true,characterData:true})
+ if(typeof MutationObserver!=='undefined')new MutationObserver(()=>{
+  if(syncing)return
+  if(pointTicket41&&pointTicket41.wanted===pointTicket41.target&&!busy&&document.querySelector('.game-rewards-view'))checkPoints41(true)
+  if(receipt)verifyReceipt()
+ }).observe(document.body,{childList:true,subtree:true,characterData:true})
  setInterval(tick,350)
 }
 
@@ -545,10 +1008,11 @@ async function refreshClub(resume=false,reason='수동 수집'){
   const club=Web.clubName()
   if(!club||report?.club!==club)throw Error('클럽 변경 감지')
   if(club===saved.club){
-   const metadata=new Map(old.filter(q=>q.bioLabel||q.rare||q.totw).map(q=>[Web.cardKey(q),q]))
+   // Special editions are checked by Bio40. Never revive a stale TOTW flag.
+   const metadata=new Map(old.filter(q=>!q.special&&q.rare!=null).map(q=>[Web.cardKey(q),q]))
    for(const q of a){
     const v=metadata.get(Web.cardKey(q))
-    if(v&&v.special===q.special&&v.u===q.u)Object.assign(q,{bioLabel:v.bioLabel,rare:v.rare,totw:v.totw,bioScore:v.bioScore})
+    if(v&&!q.special&&v.u===q.u&&q.rare==null)q.rare=v.rare
    }
   }
   const before=new Set(old.map(Web.cardKey)),after=new Set(a.map(Web.cardKey))
@@ -558,11 +1022,23 @@ async function refreshClub(resume=false,reason='수동 수집'){
   // Seeing a card (or missing it) cannot confirm a pending SBC submission.
   const moves12=pending12().filter(m=>m.club===club&&m.kind==='sbc'&&m.keys.length).map(m=>({...m,rescanned:true}))
   const next={...saved,moves12,log12:saved.club===club?saved.log12:[],scanHistory:[...history,report].slice(-5),recentSubmit:null,club,pool:a,dirty:'',change,inventoryVersion:4,hasActiveScan:$('active').checked,date:new Date().toLocaleString(language31.locale())}
+  let previous=policy40()
+  if(club!==saved.club){
+   // Keep legacy choices even when replacing the one cached club roster.
+   if(saved.club&&previous.known.length)await chrome.storage.local.set({[archiveKey44(saved.club)]:previous})
+   const key=archiveKey44(club),archive=(await chrome.storage.local.get(key))[key]
+   if(archive?.club===club&&Array.isArray(archive.known)&&Array.isArray(archive.allowed))previous=archive
+  }
+  inventory40(next,previous)
+  await restorePromos44(next)
+  if(stop||club!==Web.clubName())throw Error('갱신 중지')
   delete next.delta;delete next.auditedAt;delete next.changes
   await chrome.storage.local.set({studio:next})
   saved=next;transfers12=[];revision++
   if(typeof learn27==='function')await learn27(a).catch(e=>$('db27').textContent=e.message)
-  search();log(change)
+  search()
+  // Keep a single copy in the club section, below the card count.
+  mini?.note(change);$('note').textContent='';$('progress').textContent=change
  }catch(e){
   if(stop){
    const message='수집 중지 · 기존 명단 유지'+(Web.pending()?' · 현재 탭에서 이어서 수집 가능':'')
@@ -613,15 +1089,22 @@ function mergeArrivals35(page){
  if(moves.some(m=>m.club!==saved.club||!m.keys.length||m.cards.length!==m.keys.length||
     m.cards.some((q,i)=>Web.cardKey(q)!==m.keys[i])))throw Error('선수 이동 보류 내역을 먼저 확인하세요.')
  const held=moves.flatMap(m=>m.cards.map(q=>({m,q})))
- const added=[],confirmed=new Set()
+ const added=[],confirmed=new Set(),updates=new Map()
  for(const q of page){
   if(!q.a||!q.r||!q.n||!q.l||!q.c||!q.pos?.length||q.loan||q.evo||q.incomplete||
      typeof q.u!=='boolean'||typeof q.special!=='boolean')continue
   // A partial badge, loan or other edition may share this identity.
   const match=v=>v.a?.normalize('NFC')===q.a.normalize('NFC')&&+v.r===+q.r&&
      ['n','l','c'].every(k=>!v[k]||String(v[k])===String(q[k]))
-  if(saved.pool.some(match)||page.filter(match).length!==1)continue
-  const waiting=held.filter(v=>match(v.q))
+  if(page.filter(match).length!==1)continue
+  const waiting=held.filter(v=>match(v.q)),owned=saved.pool.filter(match)
+  if(owned.length){
+   if(owned.length===1&&!waiting.length&&q.bioLabel){
+    const updated=Protection.bioUpdate(owned[0],q)
+    if(updated)updates.set(owned[0],updated)
+   }
+   continue
+  }
   if(waiting.length){
    const {m,q:v}=waiting[0]
    if(waiting.length!==1||m.kind!=='add'||Web.cardKey(v)!==Web.cardKey(q)||v.u!==q.u||
@@ -635,7 +1118,7 @@ function mergeArrivals35(page){
   const cards=m.cards.filter(q=>!confirmed.has(q))
   return cards.length?[{...m,cards,keys:cards.map(Web.cardKey)}]:[]
  })
- return {added,moves12}
+ return {added,moves12,updates}
 }
 $('arrivals35').onclick=()=>task(async()=>{
  const club=saved.club,version=revision
@@ -647,19 +1130,19 @@ $('arrivals35').onclick=()=>task(async()=>{
  guard()
  syncing=true;scanning=true;invalidate()
  try{
-  const page=await Web.recentCards(club,log,$('active').checked||saved.hasActiveScan)
+  const page=await Web.recentCards(club,log,$('active').checked||saved.hasActiveScan,saved.pool)
   guard()
-  const {added,moves12}=mergeArrivals35(page)
-  const change='최근 입고 반영 · 추가 '+added.length+'장'
+  const {added,moves12,updates}=mergeArrivals35(page)
+  const change='최근 입고 반영 · 추가 '+added.length+'장'+(updates.size?' · 특수 카드 확인 '+updates.size+'장':'')
   const hint=added.some(q=>!q.u)&&!$('trade').checked?' · 조합에 쓰려면 거래 가능 카드도 허용하세요.':''
-  if(added.length){
+  if(added.length||updates.size){
    const current=await readStudio()
    guard()
-   const canonical=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x)
-   if(canonical(current)!==canonical(saved))throw Error('다른 탭에서 명단 또는 설정이 바뀌었습니다. 웹앱을 새로고침하세요.')
+   if(canonical41(current)!==canonical41(saved))throw Error('다른 탭에서 명단 또는 설정이 바뀌었습니다. 웹앱을 새로고침하세요.')
    const date=new Date().toLocaleString(language31.locale())
-   const log12=[{text:change,at:date,names:added.map(q=>q.a+' '+q.r)},...(saved.log12||[])].slice(0,10)
-   const next={...saved,pool:[...saved.pool,...added].sort((a,b)=>a.r-b.r),moves12,date,change,log12}
+   const log12=[{text:change,at:date,names:[...added,...updates.values()].map(q=>q.a+' '+q.r)},...(saved.log12||[])].slice(0,10)
+   const next={...saved,pool:[...saved.pool.map(q=>updates.get(q)||q),...added].sort((a,b)=>a.r-b.r),moves12,date,change,log12}
+   inventory40(next)
    await chrome.storage.local.set({studio:next})
    saved=next;revision++
    // A receipt for an old batch cannot settle just its remaining rows.
@@ -670,24 +1153,25 @@ $('arrivals35').onclick=()=>task(async()=>{
   log(change+hint)
  }finally{syncing=false}
 })
-$('list').onclick=()=>task(async()=>{invalidate();let a=await Web.challenges();$('available').textContent='현재 화면 · '+a.join(' / ');for(let e of $('pick').options)e.disabled=!a.includes(sets[e.value].group)
- let first=[...$('pick').options].find(e=>!e.disabled);if(first)$('pick').value=first.value
- log('목록 밖의 SBC는 웹앱에서 직접 열면 자동 인식합니다.')})
-$('open').onclick=()=>task(async()=>{if($('pick').selectedOptions[0].disabled)throw Error('미지원 미션');await Web.open(index());log('선택한 미션을 열었습니다.')})
-$('bio').onclick=()=>task(async()=>{
- if(demo||!saved.pool||saved.club!==Web.clubName())throw Error('먼저 클럽을 갱신하세요.')
- const b=Web.bio(saved.pool)
- Object.assign(b.q,{rare:b.rare,totw:b.totw,bioScore:b.points||0,bioLabel:b.label})
- invalidate();await save();search();log(b.q.a+' · '+b.label+(b.points?' · '+b.points.toLocaleString()+'점':''))
-})
 $('solve').onclick=()=>task(()=>calculate25())
 // The unfiltered list only identifies specials. A successful filtered search
 // records true or false per card. A new arrival has no classification yet.
 function needsRarity(kind,mission,options){
  const cards=pool()
- if(kind==='rare')return !cards.some(q=>q.rare)&&cards.some(q=>q.rare==null&&!q.loan&&!q.evo&&!q.incomplete)
  const eligible=Solver.eligible(mission,options)
  const allowed=q=>(q.u||options.trade)&&eligible(q)
+ if(kind==='rare'){
+  return mission.rules.some(r=>{
+   if(r.kind!=='rare'||r.op==='max'||!r.v)return false
+   let count=0,unknown=false
+   for(const q of cards){
+    if(r.values&&(q.r<r.values[0]||q.r>r.values[1])||!allowed(q))continue
+    if(q.rare&&++count>=r.v)return false
+    if(q.rare==null)unknown=true
+   }
+   return unknown
+  })
+ }
  const need=Math.max(...mission.rules.filter(r=>r.kind==='totw'&&r.op!=='max').map(r=>r.v))
  if(cards.filter(q=>q.totw&&allowed(q)).length>=need)return false
  return cards.some(q=>q.special&&q.totw==null&&allowed({...q,totw:true}))
@@ -706,8 +1190,8 @@ async function checkRarity(kind){
 }
 async function calculate25(route){
  invalidate()
- if(!demo&&$('follow').checked&&Web.detect())recognize(true)
- let i=index();if($('pick').selectedOptions[0].disabled)throw Error('현재 지원하는 미션이 없습니다.')
+ if(!demo)recognize(true)
+ let i=index()
  const mission=sets[i]
  if(mission.score||(!demo&&Web.detect()?.score))throw Error('점수형 SBC는 EA에서 직접 진행하세요.')
  let held=null
@@ -734,14 +1218,14 @@ async function calculate25(route){
  }
  if(!pool().length&&!$('market').checked)throw Error('클럽에 선수가 없습니다.')
  const current=revision
- const options=opts()
- if(!demo)options.locks=held?Web.resolveLocks(i,pool(),held):Web.locks(i,pool())
- let result=await solve27(i,options,route,current)
+ const options={...opts(),manualSpecial:!route&&!demo},candidates=options.manualSpecial?manualPool40(mission):pool()
+ if(!demo)options.locks=held?Web.resolveLocks(i,candidates,held):Web.locks(i,candidates)
+ let result=await solve27(i,options,route,current,candidates)
  if(stop)throw Error('계산 중지')
  if(mission.dynamic&&Web.detect()&&Web.detect().fingerprint!==mission.fingerprint)throw Error('다른 SBC가 열렸습니다. 다시 계산하세요.')
  if(!demo&&(current!==revision||saved.club!==Web.clubName()))throw Error('클럽 변동 감지 · 다시 계산하세요.')
  if(!result&&mission.dynamic){
-  const reason=Solver.diagnose(i,pool(),options)
+  const reason=Solver.diagnose(i,candidates,options)
   if(reason)throw Error('보유 목록 · '+reason+(options.market?' · 후보 DB에서도 조합 미발견':''))
   throw Error('조합 탐색 실패 · 카드 부족은 확인되지 않았습니다. 포지션·조직력·일반 카드 등급별 5장 보호 설정을 확인하세요.')
  }
@@ -749,7 +1233,7 @@ async function calculate25(route){
  if(!result)throw Error('이 조건에서 조합을 찾지 못했습니다. 보호 목록과 OVR 상한을 확인하거나 구매 후보를 추가하세요.')
  if(!demo&&Solver.reserves(pool(),options)(result.s))throw Error('등급별 5장 보호 · 다시 계산하세요.')
   plan=result
- const shortage=plan.buy&&mission.dynamic?Solver.diagnose(i,pool(),options):''
+ const shortage=plan.buy&&mission.dynamic?Solver.diagnose(i,candidates,options):''
  log((shortage?shortage+'\n':'')+(mission.free?'조직력 조건 없음':'예상 조직력 '+plan.chem+'/33')+' · 평균 '+plan.avg.toFixed(1)+'\n'+(plan.buy?'구매 후보 '+plan.buy+'장 · '+(plan.s.every(q=>!q.buy||q.quote==='seen')?'조회가 합계 ':'예상 합계 ')+plan.price.toLocaleString()+' 코인':'추가 구매 0코인 · 보유 조합')+(demo?'\n연습용 결과입니다.':''))
  if(plan.buy)$('note').textContent+='\n'+(plan.notice?plan.notice+' · ':'')+'매물은 변동됩니다. 조회가는 검색 첫 페이지 기준입니다.'
  if(mission.dynamic&&!Web.ready(mission))$('note').textContent+='\n'+mission.name+' 화면을 다시 열면 배치할 수 있습니다.'
@@ -760,9 +1244,13 @@ $('place').onclick=()=>{if(!live||demo||!plan||plan.buy)return
  if(sets[index()].dynamic&&Web.detect()?.fingerprint!==sets[index()].fingerprint){log('계산한 SBC와 현재 화면이 다릅니다. '+sets[index()].name+' 화면을 다시 열어 주세요.');return}
  if(Web.detect()?.score||Solver.reserves(pool(),opts())(plan.s)){invalidate();log('점수형 화면 또는 등급별 5장 보호 · 배치 중지');return}
  if(plan.s.some(q=>q.totw)&&!$('totw').checked){invalidate();log('TOTW 보호 중');return}
- if(ask31((plan.s.some(q=>q.totw)?'이주의 팀 포함 · ':'')+sets[index()].name+'에서 기존 카드를 유지하고 빈칸만 채울까요? 자동 조작은 제재 위험이 있습니다. 제출하지 않습니다.'))task(async()=>{log('기존 카드 확인 중…');log(await Web.place(index(),plan,log))})}
-if(!live){for(let id of ['demo','scan','list','open','clear','place','hide','quotes','active','bio','totw'])$(id).hidden=true;$('warning').textContent='오프라인 연습판 · 웹앱 연동은 extension 폴더를 Chrome에 등록하세요.'}
-loadFields();display();search();log(demo?'연습 모드 · 웹앱 조작 없음':'저장된 선수가 0장일 때만 자동 수집합니다. 필요할 때 전체 갱신을 누르세요.')
+ if(ask31((plan.s.some(q=>q.manualSpecial)?'특수 카드 포함 · ':'')+(plan.s.some(q=>q.totw)?'이주의 팀 포함 · ':'')+sets[index()].name+'에서 기존 카드를 유지하고 빈칸만 채울까요? 자동 조작은 제재 위험이 있습니다. 제출하지 않습니다.'))task(async()=>{
+  mini?.start(sets[index()].name,'place')
+  mini?.plan(sets[index()],plan)
+  log('기존 카드 확인 중…')
+  log(await Web.place(index(),plan,log,mini?.progress))
+ })}
+loadFields();display();search()
 
 // Navigation history is independent of inventory refreshes.
 const shelf=(live?(await chrome.storage.local.get('routes25')).routes25:null)||[]
@@ -834,25 +1322,29 @@ async function recommendations25(){
  }
  $('status25').textContent=(stop?'중지 · ':'')+count+'/'+queue.length+'건 추천 · 각 조합은 독립 계산되어 카드가 겹칠 수 있습니다.'
  $('main').hidden=false;$('chip').hidden=true
+ $('tools40').open=true;$('shelf25').open=true
  $('shelf25').scrollIntoView({block:'start'})
 }
 function tick25(){
  if(!chrome.runtime?.id||busy||demo)return
+ const d=Web.detect()
+ recognize(false,d)
  const club=Web.clubName()
+ scores43?.tick(club)
+ price43?.tick()
  if(!club||!document.querySelector('button.ut-tab-bar-item.icon-sbc')?.getClientRects().length){
   stable25=0
-  if(++absent25>=6){session25='';owner25='';context25=null;lastSeen25='';draw25();if(dailyOwner30)loadDaily30('')}
+  if(++absent25===6){session25='';owner25='';context25=null;lastSeen25='';draw25();protections40();if(dailyOwner30)loadDaily30('')}
   return
  }
  absent25=0
  if(owner25!==club){
-  owner25=club;loadDaily30(club).catch(e=>display30(e.message));stable25=0;lastSeen25='';context25=null
+  owner25=club;protections40();loadDaily30(club).catch(e=>display30(e.message));stable25=0;lastSeen25='';context25=null
   $('results25').replaceChildren();$('status25').textContent='';draw25()
  }
  const ctx=Web.pathContext()
  if(ctx)context25=ctx
  else if(Web.title()==='SBC'||!document.querySelector('button.icon-sbc.selected'))context25=null
- const d=Web.detect()
  if(!d||d.score)lastSeen25=''
  else if(d.fingerprint===active25)remember25(d)
  active25=d?.fingerprint||''
@@ -940,8 +1432,6 @@ if(live){
    status.textContent=q.a+' 등록 완료';$('entry27').textContent=''
   }catch(e){status.textContent=e.message}
  })
- $('platform27').value=saved.platform27==='console'?'console':'pc'
- $('platform27').onchange=()=>{saved.platform27=$('platform27').value;invalidate();save()}
  $('import27').onclick=()=>{
   if(busy||demo)return
   const input=document.createElement('input')
@@ -968,8 +1458,8 @@ if(live){
   invalidate();info27(rows.length+'종 가격 반영');log('현재 결과에서 확인한 최저 즉시 구매가 저장 · 30분 유효')
  })
 }
-async function solve27(i,options,route,current){
- if(demo||!options.market)return Solver.solve(i,pool(),options,log,()=>stop)
+async function solve27(i,options,route,current,candidates){
+ if(demo||!options.market)return Solver.solve(i,candidates,options,log,()=>stop)
  const owner=Web.clubName(),mission=sets[i]
  const abort=()=>stop||current!==revision||saved.dirty||Web.clubName()!==owner
  let moved=false
@@ -979,7 +1469,7 @@ async function solve27(i,options,route,current){
  }:null
  let result
  try{
-  result=await Market27.plan(i,pool(),options,{solver:Solver,sets,db:catalog27,platform:$('platform27').value,abort,log,lookup})
+  result=await Market27.plan(i,candidates,options,{solver:Solver,sets,db:catalog27,platform:$('platform27').value,abort,log,lookup})
  }finally{
   if(moved&&!abort()&&['Search the Transfer Market','Search Results','Transfers'].includes(Web.title())){
    const back=route||routes().find(r=>r.name===mission.name&&r.club===owner)
@@ -1009,17 +1499,19 @@ function permission30(){
  const o=opts()
  return '보유 일반 카드만 · OVR '+o.max+' 이하 · 거래 가능 '+(o.trade?'포함':'제외')+'\n등급별 일반 5장 유지 · 구매 없음\n선수는 영구 소모됩니다. 자동 조작은 EA 계정 제재 위험이 있습니다.'
 }
-function display30(message){$('info30').textContent=message}
+function display30(message){$('info30').textContent=message;mini?.note(message)}
 function batch30(jobs,daily=false,login=false){
  if(!live||demo||busy)return
  const club=Web.clubName()
  if(!club||daily&&login&&(!dailyOn30||dailyOwner30!==club))return
  return task(async()=>{
   const results=new Map(),seen=new Set()
+  const report=daily?display30:log
+  const summary=()=>[...results.values()].join('\n')
   const say=(name,num,target,msg)=>{
    const progress=target===0?'잔여 0회':num+(target===Infinity?'회':'/'+target+'회')
    results.set(name,name.replace(/^Daily (\w+) Upgrade$/,(_,x)=>x==='Bronze'?'브론즈':'실버')+' · '+progress+' · '+msg)
-   display30([...results.values()].join('\n'))
+   report(summary())
   }
   const guard=()=>{
    if(stop||!chrome.runtime?.id||demo)throw Error('사용자 중지 또는 확장 재시작')
@@ -1033,10 +1525,9 @@ function batch30(jobs,daily=false,login=false){
   const run=async lock=>{
    if(!lock)throw Error('다른 탭에서 이미 반복 중입니다.')
    guard()
-   const current=await readStudio()
-   const canonical=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x)
-   if(canonical(current)!==canonical(saved)){
-    saved=current;invalidate();search();loadFields()
+   const [current,latestFields,latestCap]=await Promise.all([readStudio(),readFields41(),readCap43()])
+   if(latestCap!==cap43||canonical41(current)!==canonical41(saved)||canonical41(latestFields)!==canonical41(fields41)){
+    saved=current;revision++;fields41=latestFields;cap43=latestCap;invalidate();loadFields();search()
     throw Error('다른 탭의 명단 또는 설정 반영 · 다시 시작하세요.')
    }
    if(pending12().length)throw Error('선수 이동 보류 내역을 먼저 확인하세요.')
@@ -1044,6 +1535,7 @@ function batch30(jobs,daily=false,login=false){
    const settings={...opts(),totw:false,market:false,onlyCatalog:false,catalog:[]}
    for(const job of jobs){
     const {name}=job
+    mini?.plan({name},null)
     if(daily&&!Repeat30.daily.includes(name))throw Error('출석 대상 불일치')
     let left,version
     const read=async()=>{
@@ -1106,28 +1598,30 @@ function batch30(jobs,daily=false,login=false){
     }
     try{
      await Repeat30.run(job,{guard,say,read,open:()=>Web.enter30(name,left),solve,
-      place:p=>{validate();return Web.place(liveIndex,p,log)},exchange,
+      place:p=>{validate();mini?.plan(sets[liveIndex],p);return Web.place(liveIndex,p,log,mini?.progress)},exchange,
       size:()=>saved.pool.length,finish:()=>Web.finish30(name,guard)})
     }catch(e){
      if(!daily||stop||pending12().length||saved.dirty||!/(목록에 없음|잔여 횟수 확인 필요|반복 가능 횟수 확인 불가|기존 배치 보호)/.test(e.message))throw e
     }
    }
   }
+  mini?.start(jobs[0].name,daily?'daily':'repeat')
   $('abort30').hidden=false;$('abort30').disabled=false
   $('main').hidden=false;$('chip').hidden=true
-  $('batch30').scrollIntoView({block:'start'})
-  invalidate();display30('반복 실행 준비 중')
+  $(daily?'batch30':'sbc40').scrollIntoView({block:'start'})
+  invalidate();report('반복 실행 준비 중')
   document.addEventListener('pointerdown',interrupt,true)
   document.addEventListener('keydown',interrupt,true)
   try{
    await navigator.locks.request('rrb-sbc-studio-30',{ifAvailable:true},run)
-   log($('info30').textContent)
+   if(!daily)report(summary())
    if(login&&!stop&&!pending12().length&&routes().some(r=>r.auto))await recommendations25()
    else if(login&&!stop&&!pending12().length&&Web.title()==='SBC'&&Web.clubName()===club)await Web.home30()
   }catch(e){
-   if(!results.size)display30(e.message)
-   if(pending12().length)display30($('info30').textContent+'\n미확정 · 실제 결과를 확인하고 보류 내역을 처리하세요.')
-   throw e
+   const warning=pending12().length?'\n미확정 · 실제 결과를 확인하고 보류 내역을 처리하세요.':''
+   const message=[summary(),e.message].filter(Boolean).join('\n')+warning
+   if(daily)display30(message)
+   throw Error(message)
   }finally{
    document.removeEventListener('pointerdown',interrupt,true)
    document.removeEventListener('keydown',interrupt,true)
@@ -1140,7 +1634,9 @@ function daily30(login){
 }
 if(live){
  $('abort30').onclick=()=>{$('stop').click();$('abort30').disabled=true}
- $('times30').onchange=()=>{$('n30').disabled=$('times30').value==='until'}
+ $('platform27').onchange=()=>{invalidate();return remember44('platform27')}
+ $('times30').onchange=()=>{$('n30').disabled=$('times30').value==='until';return remember44('times30')}
+ $('n30').oninput=()=>remember44('n30')
  $('login30').onchange=async()=>{
   const box=$('login30'),club=Web.clubName()
   if(!club||club!==dailyOwner30||busy||demo){box.checked=dailyOn30;return}
@@ -1172,7 +1668,7 @@ if(live){
    if(Web.capture(liveIndex).some(Boolean))throw Error('기존 배치 보호 · 빈 스쿼드에서 시작하세요.')
    if(ask31(d.name+'\n'+(limit===Infinity?'보유 조합을 찾지 못할 때까지':limit+'회까지')+' 자동 제출할까요?\n'+permission30()))
     batch30([{name:d.name,fp:d.fingerprint,limit}])
-  }catch(e){display30(e.message)}
+  }catch(e){log(e.message)}
  }
 }
 
@@ -1180,11 +1676,9 @@ if(live){
 // watcher. Only merge a positively confirmed arrival into a known club.
 function mountPacks37(){
  const inClub=()=>!!saved.club&&saved.club===Web.clubName()&&Array.isArray(saved.pool)&&saved.inventoryVersion===4
- const canonical=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?
-  Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x)
  async function current(){
   const data=await readStudio()
-  if(!inClub()||canonical(data)!==canonical(saved))throw Error(language31.translate('다른 탭에서 명단 또는 설정이 바뀌었습니다. 웹앱을 새로고침하세요.'))
+  if(!inClub()||canonical41(data)!==canonical41(saved))throw Error(language31.translate('다른 탭에서 명단 또는 설정이 바뀌었습니다. 웹앱을 새로고침하세요.'))
  }
  async function arrive(q){
   if(!inClub()||saved.dirty||Web.pending())return
@@ -1195,8 +1689,9 @@ function mountPacks37(){
   const change='최근 입고 반영 · 추가 1장'
   const log12=[{text:change,at:date,names:[q.a+' '+q.r]},...(saved.log12||[])].slice(0,10)
   const next={...saved,pool:[...saved.pool,q].sort((a,b)=>a.r-b.r),moves12,date,change,log12}
+  inventory40(next)
   await chrome.storage.local.set({studio:next})
-  saved=next;revision++;invalidate();Web.discard()
+  saved=next;revision++;invalidate();Web.discard();$('progress').textContent=''
   transfers12=transfers12.filter(t=>moves12.includes(t.m))
   search();$('results25')?.replaceChildren?.()
  }
@@ -1229,7 +1724,20 @@ function mountPacks37(){
  PackPanel.mount({$,host,language31,task,arrive,existing,hold,consume,
   unavailable:()=>busy||demo,stopped:()=>stop||demo,stop:()=>$('stop').click()})
 }
-if(live){mountPacks37();watchClub();setInterval(tick25,650)}else $('solve').click()
+function mountScore43(){
+ price43=ScorePrice43.mount({$,language31})
+ scores43=ScorePanel43.mount({$,language31,revision:()=>revision,stopped:()=>stop||!chrome.runtime?.id,
+  cards:owner=>owner&&saved.club===owner&&saved.inventoryVersion===4?usable12():[],
+  squadScanned:owner=>!!owner&&saved.club===owner&&saved.hasActiveScan===true,
+  scanPending:()=>Web.pending(),
+  issue:()=>!!(inventoryIssue()||pending12().length),
+  run:fn=>task(async()=>{
+   const halt=$('halt13'),label=halt.textContent
+   halt.textContent='점수 수집 중지';halt.hidden=false;halt.disabled=false
+   try{await fn()}finally{halt.hidden=true;halt.textContent=label}
+  })})
+}
+if(live){mountPacks37();mountScore43();watchClub();setInterval(tick25,650)}else $('solve').click()
 })()
 
 

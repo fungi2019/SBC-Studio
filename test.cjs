@@ -6,7 +6,7 @@ const R=require('./repeat.js')
 const [bronze,silver]=R.daily,craft='Winter Wildcards Crafting Upgrade'
 const data=JSON.parse(fs.readFileSync(__dirname+'/manifest.json'))
 const code=file=>fs.readFileSync(__dirname+'/'+file,'utf8')
-const ui=code('ui.js').replace(/\}\)\(\)\s*$/, 'return {tick25,batch30,daily30,loadDaily30,observeAction,checkTransfers12,busy:()=>busy,stop:()=>stop}})()')
+const ui=code('ui.js').replace(/\}\)\(\)\s*$/, 'return {host,pointPicker41,checkPoints41,position40,needsRarity,observeBio40,manualPool40,recognize,tick25,batch30,daily30,loadDaily30,observeAction,checkTransfers12,busy:()=>busy,stop:()=>stop}})()')
 const pause=ms=>new Promise(r=>setTimeout(r,ms))
 class El{
  constructor(text='',value=''){this.value=value;this.textContent=text;this.parentElement={};this.dataset={};this.options=[];this.style={}}
@@ -21,18 +21,42 @@ class El{
 async function studio(o={}){
  const inputs={},calls=[],exchanges=[],events={},club='TEST'
  const field=id=>inputs[id]??=new El()
- for(const [id,v] of Object.entries({n30:'3',times30:'count',cap:'83',bp:'200',sp:'400',gp:'800'}))field(id).value=v
+ for(const [id,v] of Object.entries({n30:'3',times30:'count',cap:code('ui.js').match(/id="cap"[^>]*value="(\d+)"/)[1],bp:'200',sp:'400',gp:'800'}))field(id).value=v
  for(const id of ['active','follow','market'])field(id).checked=true
- const root={getElementById:field,querySelectorAll:()=>[]}
+ const cap=field('cap')
+ Object.assign(cap,{id:'cap',defaultValue:cap.value,type:'number'})
+ const trade=Object.assign(field('trade'),{id:'trade',type:'checkbox',defaultChecked:false})
+ const settings=[cap,trade]
+ if(o.settings){
+  for(const id of ['market','totw','active','icons40','heroes40','verify27']){
+   settings.push(Object.assign(field(id),{id,type:'checkbox',defaultChecked:!['totw','verify27'].includes(id)}))
+  }
+  for(const id of ['bp','sp','gp','extra','protect']){
+   settings.push(Object.assign(field(id),{id,type:['extra','protect'].includes(id)?'textarea':'number',defaultValue:field(id).value}))
+  }
+ }
+ const root={getElementById:field,querySelectorAll:s=>(o.layout||o.settings)&&s.startsWith('input:not(')?settings:[]}
+ let reads=0
+ const layoutReads=()=>reads
  const createElement=()=>{const e=new El();e.attachShadow=()=>root;return e}
  const document={createElement,body:new El(),getElementById:field,querySelector:s=>s.includes('icon-home')&&o.away?null:new El(),addEventListener:(t,f)=>events[t]=f,removeEventListener:()=>{}}
+ document.querySelectorAll=()=>[]
  const gen=(n,r)=>Array.from({length:n},(_,i)=>({a:'Card'+r+'-'+i,r,n:'1',c:'1',l:'1',pos:['ST'],u:true,special:false}))
  const cards=[...gen(o.b??10,60),...gen(o.s??10,70),...gen(o.g??26,76),...gen(2,88),...gen(2,75).map(q=>({...q,active:true}))]
- const store={studio:{club,pool:cards,inventoryVersion:4,auditedAt:Date.now(),hasActiveScan:true,moves12:o.pending?[{kind:'sbc',club,name:craft,keys:['?'],cards:[]}]:[]},['studio.daily30.'+club]:o.login??true}
+ const store=o.sharedStore??{studio:{club,pool:cards,inventoryVersion:4,auditedAt:Date.now(),hasActiveScan:true,moves12:o.pending?[{kind:'sbc',club,name:craft,keys:['?'],cards:[]}]:[]},['studio.daily30.'+club]:o.login??true}
  if(o.setup)o.setup(store.studio)
+ if(o.fields)store['studio.fields41']=o.fields
  const ctx=vm.createContext({document,Option:El,location:{protocol:'https:'},confirm:()=>true,setInterval:()=>{},setTimeout,console,structuredClone,
   navigator:{locks:{request:async(k,p,fn)=>fn(!o.locked)}},
-  chrome:{runtime:{id:'test',onMessage:{addListener(){}},sendMessage:async()=>({error:'no DB in test'})},storage:{local:{get:async k=>({[k]:structuredClone(store[k])}),set:async v=>Object.assign(store,structuredClone(v))}}}})
+  chrome:{runtime:{id:'test',onMessage:{addListener(){}},sendMessage:async()=>({error:'no DB in test'})},storage:{local:{get:async k=>Object.fromEntries((Array.isArray(k)?k:[k]).map(id=>[id,structuredClone(store[id])])),set:async v=>Object.assign(store,structuredClone(v))}}}})
+ if(o.layout){
+  ctx.window={innerWidth:1201,innerHeight:766,addEventListener(){}}
+  const previous=document.querySelector
+  document.querySelector=s=>{
+   if(!s.includes('layout-right')&&!s.includes('squad-pitch')&&!s.includes('layout-left'))return previous(s)
+   return {getBoundingClientRect(){reads++;return s.includes('layout-right')?{left:851,width:350}:{left:96,width:755,top:176,height:590}}}
+  }
+ }
  for(const file of data.content_scripts[0].js.filter(f=>f!=='ui.js'))vm.runInContext(code(file),ctx)
  const {Solver,Web}=vm.runInContext('({Solver,Web})',ctx)
  let current,owner=club
@@ -70,8 +94,66 @@ async function studio(o={}){
   await field('solve').onclick()
   return field('plan').options.length
  }
- return {store,calls,exchanges,field,api,Web,Solver,login,manual,solve,packs,info:()=>field('info30').textContent}
+ return {ctx,events,layoutReads,store,calls,exchanges,field,api,Web,Solver,login,manual,solve,packs,info:()=>field('info30').textContent}
 }
+test('active squad subtotal uses existing 0.4.3 club flags on load and never substitutes an unscanned total',async()=>{
+ for(const hasActiveScan of [true,false]){
+  const {field,store}=await studio({manual:true,fields:{active:false},setup:s=>{
+   s.hasActiveScan=hasActiveScan
+   s.pool=[{...s.pool[0],r:86,special:true,bioLabel:'Winter Wildcards',bioScore:4100,active:hasActiveScan},
+    {...s.pool[1],r:85,special:true,bioLabel:'Hero',bioScore:1500,active:false}]
+  }})
+  await pause(0)
+  const panel=field('scores43')
+  panel.open=true;panel.ontoggle()
+  const rows=field('scoreClub43').options
+  assert.equal(rows[0].options[2].textContent,'5,600')
+  assert.equal(rows[1].options[2].textContent,hasActiveScan?'1,500':'—')
+  assert.equal(rows[1].options[1].textContent,hasActiveScan?'1 card':'')
+  assert.equal(store.studio.pool.length,2)
+ }
+})
+test('the live panel exposes a separate price link, stoppable score actions and sibling Help',async()=>{
+ const a=await studio({manual:true})
+ const {ScoreTransfer43,ScoreScan43}=vm.runInContext('({ScoreTransfer43,ScoreScan43})',a.ctx)
+ const raw=code('ui.js').split('root.innerHTML=')[1].split('</main>')[0]
+ const stack=[],parent={}
+ for(const m of raw.matchAll(/<(\/?)details\b([^>]*)>/g)){
+  if(m[1]){assert.ok(stack.length);stack.pop();continue}
+  const id=/id="([^"]+)"/.exec(m[2])?.[1]||'-'
+  parent[id]=stack.at(-1)??'main';stack.push(id)
+ }
+ assert.equal(stack.length,0)
+ for(const id of ['scores43','settings40','tools40','help43'])assert.equal(parent[id],'main',id)
+ for(const id of ['history12','shelf25','marketBox27'])assert.equal(parent[id],'tools40',id)
+ a.Web.title=()=> 'Transfer List'
+ ScoreTransfer43.selectedPlayer=()=>({a:'Shaw',r:90})
+ a.api.tick25()
+ assert.equal(a.field('price43').options[1].href,'https://www.futbin.com/27/players?player_rating=90-90')
+ const box=a.field('scores43')
+ box.open=true;box.ontoggle()
+ let called=false
+ const before=structuredClone(a.store.studio)
+ ScoreScan43.read=async({guard})=>{
+  called=true
+  assert.equal(a.api.busy(),true)
+  assert.equal(a.field('halt13').hidden,false)
+  assert.equal(guard(),true)
+  a.field('halt13').click()
+  assert.equal(guard(),false)
+  return {rows:[],name:'Unfinished'}
+ }
+ await a.field('readClub43').click()
+ assert.equal(called,true)
+ assert.equal(a.field('halt13').hidden,true)
+ assert.match(a.field('scoreMsg43').textContent,/Stopped/)
+ assert.equal(a.store['studio.score43.club.TEST'],undefined)
+ ScoreTransfer43.read=async()=>({rows:[{a:'Shaw',r:90,special:false,points:14000,status:'available'}]})
+ await a.field('readTransfer43').click()
+ assert.equal(a.store['studio.score43.list.TEST'].stats.total.points,14000)
+ assert.deepEqual(a.store.studio,before)
+ assert.equal(a.exchanges.length,0)
+})
 test('pack arrivals are idempotent, and a point SBC debits only the confirmed existing club copy',async()=>{
  const {store,packs}=await studio()
  const count=store.studio.pool.length
@@ -107,7 +189,7 @@ test('pack inventory does not create a partial club, merge across tabs, or debit
  assert.deepEqual(store.studio.pool,before)
 })
 test('team picker blocks an unresolved rule, shows separate counts, and clears a plan on switch',async()=>{
- const {Web,Solver,field,solve,exchanges}=await studio({setup:s=>{
+ const {Web,Solver,field,solve,exchanges,api}=await studio({setup:s=>{
   const build=(a,c,l,u=true)=>({a,c,l,n:'14',r:78,u,pos:['ST']})
   s.pool.push(build('M','10','13'),build('T','10','13',false),build('W','116017','2216'),build('N','13','13'))
  }})
@@ -121,7 +203,7 @@ test('team picker blocks an unresolved rule, shows separate counts, and clears a
  Web.chooseClub=(d,key,id)=>{choices.set(key,id);return true}
  const picker=()=>field('teamFields36').options[0].options[0]
  const change=id=>{const el=picker();el.value=id;el.onchange()}
- field('detect').onclick()
+ api.recognize();api.recognize()
  assert.equal(field('teams36').hidden,false)
  assert.equal(field('solve').disabled,true)
  assert.deepEqual(picker().options.map(q=>q.value),['','10','116017'])
@@ -374,7 +456,7 @@ test('a completed scan does not retry a submission with an unknown outcome',asyn
  assert.equal(exchanges.length,1)
 })
 test('manifest scripts load, exact Repeatable label and fail-closed limits',()=>{
- assert.equal(data.version,'0.3.7')
+ assert.equal(data.version,'0.4.4')
  assert.deepEqual(R.daily,['Daily Bronze Upgrade','Daily Silver Upgrade'])
  assert.equal(R.remaining('Repeatable: 0',true),0)
  assert.equal(R.remaining('Repeatable: 2'),2)
@@ -674,4 +756,553 @@ test('submission and named receipt claim exactly once without opening a pack',as
  await Web.finish30(bronze,()=>{})
  assert.deepEqual(events,['Submit','Claim Rewards'])
 })
+test('first-seen FUT Champions learned from Player Bio is protected, manual opt-in cannot reach repeats',async()=>{
+ const {store,api,Web,field,solve,manual,exchanges}=await studio({g:6,b:0,s:0,manual:true,setup:s=>{
+  s.pool=[...s.pool.filter(q=>!q.active&&q.r===76),{a:'Fujino',r:85,n:'163',l:'2216',c:'116017',pos:['CAM'],special:true,u:true}]
+ }})
+ field('cap').value='85'
+ Web.bio=pool=>({q:pool.find(q=>q.a==='Fujino'),fp:'fixture',label:'FUT Champions',points:2625,edition:{kind:'promo',key:'promo:fut-champions',label:'FUT Champions'}})
+ await api.observeBio40('My Club Players')
+ assert.equal(store.studio.protection40,undefined)
+ await api.observeBio40('My Club Players')
+ const player=store.studio.pool.find(q=>q.a==='Fujino')
+ assert.equal(player.bioScore,2625)
+ assert.equal(player.totw,false)
+ assert.deepEqual(store.studio.protection40.fresh,['promo:fut-champions'])
+ const field40=()=>field('promos40').options.find(l=>l.options[0].dataset.policy==='promo:fut-champions').options[0]
+ const group=field40()
+ assert.equal(group.checked,true)
+ assert.equal(api.manualPool40({dynamic:true,chem:0}).at(-1).manualSpecial,undefined)
+ group.checked=false;group.onchange()
+ assert.equal(api.manualPool40({dynamic:true,chem:0}).at(-1).manualSpecial,true)
+ assert.equal(api.manualPool40({dynamic:true,chem:1}).at(-1).manualSpecial,undefined)
+ assert.equal(api.manualPool40({dynamic:true,chem:0,score:2000}).at(-1).manualSpecial,undefined)
+ assert.equal(store.studio.pool.at(-1).manualSpecial,undefined)
+ await manual()
+ assert.equal(exchanges.length,0)
+})
+test('automation ignores a stale bio after the selected card changes or a different club becomes active',async()=>{
+ const {Web,api,store}=await studio({setup:s=>{s.pool[0].special=true}})
+ const before=structuredClone(store.studio)
+ let label='FUT Champions'
+ Web.bio=pool=>({q:pool[0],label,points:2625,edition:{kind:'promo',key:'promo:fc',label}})
+ await api.observeBio40('My Club Players')
+ label='Winter Wildcards'
+ await api.observeBio40('My Club Players')
+ Web.clubName=()=>'Other'
+ await api.observeBio40('My Club Players')
+ assert.deepEqual(store.studio,before)
+})
+test('new promo protection and selection persist per club, manual change invalidates plan',async()=>{
+ const {store,Web,api,field,solve,manual,exchanges}=await studio({g:0,s:0,b:0,manual:true})
+ const promo=(a,label='FUT Champions')=>({a,r:85,n:'163',l:'2216',c:'116017',pos:['CAM'],special:true,u:true,bioLabel:label})
+ let cards=Array.from({length:7},(_,i)=>promo('Player '+i))
+ Web.scan=async(log,protect,resume,history,report)=>{
+  report({club:'TEST',count:cards.length,total:cards.length,pages:[]})
+  return structuredClone(cards)
+ }
+ field('cap').value='85'
+ await field('scan').onclick()
+ const choice=key=>field('promos40').options.find(l=>l.options[0].dataset.policy===key).options[0]
+ const allow=enabled=>{const box=choice('promo:fut-champions');box.checked=!enabled;box.onchange()}
+ assert.equal(await solve(),0)
+ allow(true)
+ assert.equal(await solve(),7,field('note').textContent)
+ assert.equal(field('place').disabled,false)
+ allow(false)
+ assert.equal(field('plan').options.length,0)
+ assert.equal(field('place').disabled,true)
+ allow(true)
+ cards.push(promo('First','New Campaign'))
+ await field('scan').onclick()
+ assert.equal(choice('promo:fut-champions').checked,false)
+ assert.equal(choice('promo:new-campaign').checked,true)
+ assert.deepEqual(store.studio.protection40.fresh,['promo:new-campaign'])
+ await manual()
+ assert.equal(exchanges.length,0)
+})
+test('preferences survive restart without running a job, including TOTW, platform, protection, repeat mode and prices',async()=>{
+ const a=await studio({settings:true,fields:{totw:true},setup:s=>s.platform27='console'})
+ const reopen=()=>studio({settings:true,sharedStore:a.store})
+ assert.equal(a.field('totw').checked,true)
+ assert.equal(a.field('platform27').value,'console')
+ const snapshot=structuredClone(a.store.studio)
+ const flags={trade:true,market:false,totw:false,active:false,icons40:false,heroes40:false,verify27:true}
+ const edits={cap:'72',bp:'250',sp:'450',gp:'1100',protect:'Ronaldo, Kim',extra:'Test,88,12,31,41,ST,1000'}
+ for(const [id,v] of Object.entries({...flags,...edits})){
+  const el=a.field(id)
+  if(typeof v==='boolean')el.checked=v
+  else el.value=v
+  await el.oninput({target:el})
+ }
+ for(const [id,v] of [['n30','7'],['times30','until'],['platform27','pc']]){
+  const el=a.field(id);el.value=v;await (el.onchange||el.oninput)({target:el})
+ }
+ for(const id of ['bp','gp','n30']){
+  const el=a.field(id)
+  for(const bad of ['','-1','0','3.5','oops']){el.value=bad;await el.oninput({target:el})}
+ }
+ const b=await reopen()
+ for(const [id,v] of Object.entries(flags))assert.equal(b.field(id).checked,v,id)
+ for(const [id,v] of Object.entries({...edits,n30:'7',times30:'until',platform27:'pc'}))assert.equal(b.field(id).value,v,id)
+ assert.equal(b.field('n30').disabled,true)
+ assert.deepEqual(b.store.studio,snapshot)
+ assert.equal(b.exchanges.length,0)
+ b.field('times30').value='count';await b.field('times30').onchange()
+ b.field('totw').checked=true;await b.field('totw').oninput({target:b.field('totw')})
+ const c=await reopen()
+ assert.equal(c.field('totw').checked,true)
+ assert.equal(c.field('times30').value,'count')
+ assert.equal(c.field('n30').disabled,false)
+ assert.equal(c.field('n30').value,'7')
+})
+test('stale tabs do not overwrite unrelated explicit choices',async()=>{
+ const a=await studio({settings:true})
+ const b=await studio({settings:true,sharedStore:a.store})
+ const x=a.field('heroes40'),y=b.field('market')
+ x.checked=false;await x.oninput({target:x})
+ y.checked=false;await y.oninput({target:y})
+ const c=await studio({settings:true,sharedStore:a.store})
+ assert.equal(c.field('heroes40').checked,false)
+ assert.equal(c.field('market').checked,false)
+})
+test('promo opt-in survives restart, absence, stale roster writes and a club round trip without affecting new promos',async()=>{
+ const q={a:'Fujino',r:85,n:'163',l:'2216',c:'104',pos:['CAM'],special:true,u:true,bioLabel:'FUT Champions'}
+ const a=await studio({manual:true,setup:s=>{s.pool=[q]}})
+ const reopen=()=>studio({manual:true,sharedStore:a.store})
+ const field=(x,key='promo:fut-champions')=>x.field('promos40').options.find(l=>l.options[0].dataset.policy===key).options[0]
+ const set=async(x,on)=>{const box=field(x);box.checked=on;await box.onchange()}
+ const old=structuredClone(a.store.studio)
+ await set(a,false)
+ a.store.studio=old
+ const b=await reopen()
+ assert.equal(field(b).checked,false)
+ assert.equal(b.api.manualPool40({dynamic:true,chem:0})[0].manualSpecial,true)
+ async function scan(club,cards){
+  b.Web.clubName=()=>club
+  b.Web.scan=async(log,protect,resume,history,report)=>{report({club,pages:[],count:cards.length});return structuredClone(cards)}
+  await b.field('scan').onclick()
+  assert.equal(b.store.studio.club,club)
+ }
+ const fresh={...q,a:'Player',bioLabel:'New Campaign'}
+ await scan('TEST',[fresh])
+ assert.equal(field(b,'promo:new-campaign').checked,true)
+ await scan('TEST',[fresh,q])
+ assert.equal(field(b).checked,false)
+ await scan('Other',[q])
+ assert.equal(field(b).checked,true)
+ await scan('TEST',[q,fresh])
+ assert.equal(field(b).checked,false)
+ assert.equal(field(b,'promo:new-campaign').checked,true)
+ await set(b,true)
+ assert.equal(field(await reopen()).checked,true)
+})
+test('OVR default, migration and preference saves keep the live input and panel stationary',async()=>{
+ const defaultCap=code('ui.js').match(/id="cap"[^>]*value="(\d+)"/)[1]
+ assert.equal(defaultCap,'78')
+ for(const [old,current,expected] of [[undefined,null,'78'],['83',null,'83'],['76',null,'76'],['83','83','83'],['83','100','83'],['44','bad','78']]){
+  const a=await studio({manual:true,layout:true,fields:current?{cap:current}:null,setup:s=>{if(old)s.fields={cap:old}}})
+  const cap=a.field('cap'),panel=a.field('main')
+  assert.equal(cap.value,expected)
+  a.api.recognize();a.api.recognize()
+  a.field('market').checked=false
+  if(!old)assert.equal(await a.solve(),7)
+  const styles=JSON.stringify(a.api.host.style),before=a.store.studio
+  const oldBody=a.field('promos40').options
+  panel.scrollTop=70
+  Object.defineProperty(panel,'offsetHeight',{get(){throw Error('forced read while changing OVR')}})
+  const shots=a.layoutReads()
+  for(const value of ['77','78','79','78']){
+   cap.value=value;cap.oninput({target:cap})
+   assert.equal(a.field('plan').options.length,0)
+   assert.equal(a.field('place').disabled,true)
+   assert.equal(cap.value,value)
+   assert.equal(a.layoutReads(),shots)
+   assert.equal(JSON.stringify(a.api.host.style),styles)
+   assert.equal(panel.scrollTop,70)
+   assert.equal(a.field('promos40').options,oldBody)
+   assert.equal(a.store.studio,before)
+   assert.equal(a.store['studio.cap43'],value)
+  }
+  cap.value='';cap.oninput({target:cap})
+  assert.equal(a.store['studio.cap43'],'78')
+  a.api.position40()
+  assert.equal(JSON.stringify(a.api.host.style),styles)
+ }
+})
+test('restart restores the last valid OVR after partial edits, with legacy fallback only when needed',async()=>{
+ const a=await studio({layout:true,fields:{cap:'83'},setup:s=>s.fields={cap:'75'}})
+ const reopen=async()=>studio({layout:true,sharedStore:a.store})
+ const cap=a.field('cap'),trade=a.field('trade')
+ trade.checked=true;trade.oninput({target:trade})
+ assert.equal((await reopen()).field('cap').value,'83')
+ const prefs=a.store['studio.fields41']
+ for(const value of ['45','99','83','81']){
+  cap.value=value;cap.oninput({target:cap})
+  for(const bad of ['','8','44','83.5','100']){
+   cap.value=bad;cap.oninput({target:cap})
+   assert.equal(a.store['studio.cap43'],value)
+  }
+  const b=await reopen()
+  assert.equal(b.field('cap').value,value)
+  assert.equal(b.field('trade').checked,true)
+  assert.equal(a.store['studio.fields41'],prefs)
+ }
+ a.store['studio.cap43']=[92]
+ assert.equal((await reopen()).field('cap').value,'83')
+ a.store['studio.fields41'].cap='777'
+ assert.equal((await reopen()).field('cap').value,'75')
+})
+test('a stale tab updating a checkbox preserves the new OVR and stops repeat before navigating',async()=>{
+ const a=await studio({layout:true,manual:true,fields:{cap:'83'}})
+ const b=await studio({layout:true,manual:true,sharedStore:a.store})
+ const cap=a.field('cap'),trade=b.field('trade')
+ cap.value='67';cap.oninput({target:cap})
+ trade.checked=true;trade.oninput({target:trade})
+ assert.equal(a.store['studio.cap43'],'67')
+ assert.equal(b.field('cap').value,'83')
+ await b.manual()
+ assert.equal(b.calls.length,0)
+ assert.equal(b.exchanges.length,0)
+ assert.equal(b.field('cap').value,'67')
+ assert.match(b.field('note').textContent,/다른 탭/)
+})
+test('club screen keeps one scan summary and does not move the OVR input by inserting a solve hint',async()=>{
+ const a=await studio({layout:true})
+ const {field,store,Web}=a
+ const old=store.studio.pool
+ Web.scan=async(log,protect,resume,history,report)=>{
+  report({club:'TEST',pages:[],count:old.length,total:null,missing:0,incomplete:0})
+  log('수집 결과 · 웹앱 수량 미표시 · 수집 '+old.length+'장')
+  return old
+ }
+ await field('scan').onclick()
+ const summary=store.studio.change
+ assert.match(summary,/웹앱 수량 미표시/)
+ assert.equal(field('progress').textContent,summary)
+ assert.equal(field('syncStatus').textContent,'')
+ assert.equal(field('note').textContent,'')
+ let align
+ field('settings40').scrollIntoView=o=>align=o.block
+ field('criteria40').click()
+ assert.equal(align,'start')
+ assert.equal(field('settings40').open,true)
+ const cap=field('cap')
+ for(const msg of ['', '다음 페이지 확인 중\n최근 수집 결과 유지']){
+  field('note').textContent=msg
+  for(const v of ['79','78']){
+   cap.value=v;cap.oninput({target:cap})
+   assert.equal(field('note').textContent,msg)
+   assert.equal(field('progress').textContent,summary)
+   assert.equal(store['studio.cap43'],v)
+  }
+ }
+ const reopened=await studio({layout:true,setup:s=>s.change=summary})
+ assert.ok(reopened.field('syncStatus').textContent.includes('웹앱 수량 미표시'))
+})
+test('manual repeat shows status outside the daily card and cannot use 79+ cards at the default cap',async()=>{
+ const a=await studio({manual:true,g:12,setup:s=>{for(const q of s.pool)if(q.r===88)q.r=79}})
+ a.field('info30').textContent='Daily result'
+ await a.manual()
+ assert.equal(a.exchanges.length,1,a.field('note').textContent)
+ assert.equal(a.field('info30').textContent,'Daily result')
+ assert.match(a.field('note').textContent,/Winter Wildcards/)
+ assert.equal(a.store.studio.pool.filter(q=>q.r===79).length,2)
+ assert.equal(a.store.studio.pool.filter(q=>q.r===76).length,5)
+})
+test('shared poll reads a single SBC snapshot and refreshes the view on owner change',async()=>{
+ const a=await studio({manual:true,login:false}),detect=a.Web.detect
+ let reads=0
+ a.Web.detect=()=>{reads++;return detect()}
+ a.api.tick25();a.api.tick25()
+ assert.equal(reads,2)
+ assert.equal(a.field('actions40').hidden,false)
+})
+test('manual repeat rejects settings changed in another tab before any navigation',async()=>{
+ const a=await studio({manual:true,layout:true})
+ a.store['studio.fields41']={cap:'65'}
+ await a.manual()
+ assert.equal(a.field('cap').value,'65')
+ assert.equal(a.calls.length,0)
+ assert.equal(a.exchanges.length,0)
+ assert.match(a.field('note').textContent,/다른 탭/)
+})
+test('recover a confirmed promo in Recent arriving cards with no player addition',async()=>{
+ const q={a:'Fujino',r:85,n:'163',l:'2216',c:'116017',pos:['CAM'],special:true,u:true}
+ const a=await studio({manual:true,setup:s=>s.pool.push({...q,active:true})})
+ const before=a.store.studio.pool.length
+ const fresh={...q,edition:{kind:'promo',key:'promo:fut-champions',label:'FUT Champions'},bioLabel:'FUT Champions',bioScore:2625}
+ a.Web.recentCards=async()=>[fresh,fresh]
+ await a.field('arrivals35').onclick()
+ assert.equal(a.store.studio.pool.at(-1).bioLabel,undefined)
+ a.Web.recentCards=async()=>[fresh]
+ await a.field('arrivals35').onclick()
+ const updated=a.store.studio.pool.find(v=>v.a===q.a)
+ assert.equal(updated.active,true)
+ assert.equal(updated.bioLabel,'FUT Champions')
+ assert.equal(updated.bioScore,2625)
+ assert.equal(a.store.studio.pool.length,before)
+ assert.deepEqual(a.store.studio.protection40.fresh,['promo:fut-champions'])
+})
+test('rare lookup compares the rule tier and allowed number, not unrelated protected cards',async()=>{
+ const a=await studio({manual:true,setup:s=>{
+  for(const q of s.pool)q.rare=q.active||q.r===88||q.r<65?true:null
+  s.pool.find(q=>q.r===76).rare=true
+ }})
+ const d={min:45,max:99,rules:[{kind:'rare',op:'min',v:2,values:[75,99]}]}
+ const o={max:78,protect:'',trade:false}
+ assert.equal(a.api.needsRarity('rare',d,o),true)
+ d.rules[0].v=1
+ assert.equal(a.api.needsRarity('rare',d,o),false)
+ d.rules[0].v=2
+ assert.equal(a.api.needsRarity('rare',d,{...o,max:74}),false)
+})
+test('protected cards cannot be used to solve or inflate reserve counts',async()=>{
+ const a=await studio()
+ const q={a:'Held',u:true,r:76,pos:['ST'],protected:true}
+ assert.equal(R.safePlan(craft,{s:[q]}),false)
+ assert.equal(a.Solver.eligible({min:45,max:99},{max:78,protect:''})(q),false)
+ const cards=Array.from({length:5},(_,i)=>({...q,a:'Player '+i,protected:false}))
+ assert.equal(a.Solver.reserves([...cards,q],{max:78,reserve:5,protect:''})([cards[0]]),1)
+})
+async function manualScene41(counts={clubCount:0,storageCount:2}){
+ const a=await studio({manual:true}),name='Jude Bellingham'
+ let now=80000,score=1400,picker,ok=false
+ a.ctx.Date=class extends Date{static now(){return now}}
+ const obj={name,club:'TEST',target:10000,current:score,clean:true,total:0,clubCount:0,storageCount:0}
+ picker={...obj}
+ const points=vm.runInContext('PackPoints',a.ctx)
+ points.manualPicker=()=>picker
+ points.manualReview=()=>({count:2,points:650})
+ points.manualResult=t=>ok&&t.wanted===score
+ a.Web.title=()=>name
+ a.Web.isSquad12=()=>false
+ a.Web.manualScore=pool=>pool.slice(0,2).map(a.Web.cardKey)
+ a.Web.transferRows=()=>null
+ function click(text){
+  const el={innerText:text,closest:sel=>sel.startsWith('button')?el:null}
+  for(const type of ['pointerdown','click'])a.events[type]({isTrusted:true,target:el,button:0,type})
+ }
+ a.api.pointPicker41()
+ picker={...obj,clean:false,total:counts.clubCount+counts.storageCount,current:2050,...counts}
+ click('Review Selection')
+ picker=null
+ a.ctx.document.body.innerText='Review Selection (2 Selected)\nConfirm Submission'
+ click('Confirm Submission')
+ return {...a,final:n=>{
+  a.ctx.document.body.innerText='You will permanently submit '+n+' Players for 650 Score.'
+  click('Confirm')
+ },cancel:()=>click('Cancel'),tick:(value,clean=true)=>{
+  score=value;ok=clean;now+=550;a.api.checkPoints41()
+ }}
+}
+test('manual Jude Bellingham storage submission tracks partial points without a club hold, with or without final dialog',async()=>{
+ for(const modal of [true,false]){
+  const a=await manualScene41(),before=structuredClone(a.store.studio)
+  if(modal)a.final(2)
+  assert.equal(a.store.studio.moves12?.length||0,0)
+  a.tick(2050,false);a.tick(2050,false)
+  assert.doesNotMatch(a.field('pointStatus41').textContent,/제출 확인/)
+  a.tick(2050)
+  assert.doesNotMatch(a.field('pointStatus41').textContent,/제출 확인/)
+  a.tick(2050)
+  assert.match(a.field('pointStatus41').textContent,/SBC Storage · 2장 제출 확인/)
+  assert.deepEqual(a.store.studio,before)
+  assert.equal(a.exchanges.length,0)
+ }
+})
+test('cancel or wrong score never confirms a manual storage exchange',async()=>{
+ const a=await manualScene41()
+ a.cancel();a.tick(2050);a.tick(2050)
+ assert.equal(a.field('pointStatus41').textContent,'')
+ const b=await manualScene41()
+ b.final(2);b.tick(1999);b.tick(1999)
+ assert.doesNotMatch(b.field('pointStatus41').textContent,/제출 확인/)
+ assert.equal(b.store.studio.moves12.length,0)
+})
+test('manual score exchange only debits known club cards after the correct stable delta',async()=>{
+ const a=await manualScene41({clubCount:2,storageCount:0})
+ const n=a.store.studio.pool.length
+ a.final(2)
+ assert.equal(a.store.studio.moves12.length,1)
+ a.tick(2050,false);a.tick(2050,false);a.tick(2050)
+ assert.equal(a.store.studio.pool.length,n)
+ a.tick(2050);a.tick(2050)
+ assert.equal(a.store.studio.pool.length,n-2)
+ assert.equal(a.store.studio.moves12.length,0)
+})
+test('mixed sources and changed counts never infer which club cards left',async()=>{
+ for(const [counts,n] of [[{clubCount:1,storageCount:1},2],[{clubCount:0,storageCount:2},3]]){
+  const a=await manualScene41(counts)
+  const before=a.store.studio.pool.length
+  a.final(n);a.tick(2050);a.tick(2050)
+  assert.equal(a.store.studio.pool.length,before)
+  assert.equal(a.store.studio.moves12.length,1)
+  assert.equal(a.store.studio.moves12[0].keys.length,0)
+ }
+})
+
+// The real picker forecasts 15,030, then disappears. The menu has two
+// different challenges ending in 15,000 and the reward is dismissed quickly.
+async function season43(){
+ const a=await studio({manual:true,b:10,s:20,g:769})
+ const {ctx,events,store,field,api,Web}=a
+ const name='Ligue 1 POTM November',target=15000,club='TEST'
+ let now=1000,owner=club,picker,review,keys,screen=name
+ ctx.Date=class extends Date{static now(){return now}}
+ ctx.getComputedStyle=()=>({visibility:'visible'})
+ const dom={},sheet=ctx.document.body
+ function el(text,kids={}){
+  return {innerText:text,getClientRects:()=>[1],closest:()=>null,querySelectorAll:s=>kids[s]||[]}
+ }
+ ctx.document.querySelectorAll=s=>dom[s]||[]
+ const pp=vm.runInContext('PackPoints',ctx)
+ pp.manualPicker=()=>picker
+ pp.manualReview=()=>review
+ Web.title=()=>screen
+ Web.clubName=()=>owner
+ Web.manualScore=()=>keys
+ Web.transferRows=()=>null
+ function click(text,afterDown){
+  const button={innerText:text,closest:s=>s.startsWith('button')?button:null}
+  const action=type=>events[type]({type,isTrusted:true,target:button,button:0})
+  action('pointerdown');afterDown?.();action('click')
+ }
+ function tick(delta=520){now+=delta;api.checkPoints41()}
+ function clean(current){
+  picker={name,club,current,target,clean:true,total:0,clubCount:0,storageCount:0}
+  review=null;screen=name;sheet.innerText=name
+  Web.detect=()=>({name,score:current+'/'+target,current,target,lines:['OVR Min: 45']})
+  const tab=(title,on)=>({...el(title),classList:{contains:k=>on&&k==='selected'},getAttribute:()=>null})
+  dom['.ut-one-click-sbc-work-area-view--tabs .ea-filter-bar-item-view']=[tab('Club',true),tab('SBC Storage',false)]
+  dom.button=[{...el('Review Selection'),disabled:true}]
+ }
+ function begin(before,count,points,{storage=false,secondary=true,unknown=false,mixed=false}={}){
+  clean(before);api.pointPicker41()
+  const storageCount=storage?count:mixed?1:0
+  picker={...picker,clean:false,current:before+points,total:count,clubCount:count-storageCount,storageCount}
+  click('Review Selection');picker=null
+  delete dom['.ut-one-click-sbc-work-area-view--tabs .ea-filter-bar-item-view']
+  dom.button=[el('Confirm Submission')]
+  review={count,points}
+  keys=unknown?[]:store.studio.pool.slice(0,count).map(Web.cardKey)
+  sheet.innerText=name+'\nReview Selection ('+count+' Selected)\nConfirm Submission'
+  click('Confirm Submission')
+  if(secondary){
+   sheet.innerText+='\nThis will permanently submit '+count+' Players for '+points.toLocaleString('en-US')+' Score toward completing this challenge. This action cannot be undone.'
+   if(before+points>target)sheet.innerText+="\nYou're about to submit 30 more Score than necessary."
+   click('Confirm')
+  }
+ }
+ function reward(title=name,score='15,000/15,000'){
+  screen='SBC';review=picker=null
+  dom.button=[]
+  const tile=(n,s)=>el(n+'\n'+s,{'.tileTitle':[el(n)],'.ut-sbc-set-tile-view--score-value':[el(s)]})
+  dom['.ut-sbc-set-tile-view']=[tile('Bundesliga POTM November','15,000/15,000'),tile(name,score)]
+  dom['.game-rewards-view']=[el(title+'\nGouiri\nClaim Rewards',{button:[el('Claim Rewards')]})]
+  sheet.innerText=title+'\nClaim Rewards'
+ }
+ function claim(){
+  click('Claim Rewards',()=>{dom['.game-rewards-view']=[];sheet.innerText='Item sent to Unassigned'})
+ }
+ return {...a,name,clean,begin,tick,reward,claim,click,dom,owner:v=>owner=v}
+}
+test('803 → 799 → 781 → 782: two actual deltas and an immediate final reward, exactly once',async()=>{
+ const a=await season43(),{store,field}=a
+ const count=()=>store.studio.pool.length
+ assert.equal(count(),803)
+ a.begin(0,4,14400)
+ assert.equal(count(),803)
+ assert.equal(store.studio.moves12.length,1)
+ a.clean(14400);a.tick();a.tick()
+ assert.equal(count(),799)
+ a.begin(14400,18,630)
+ assert.equal(store.studio.moves12.length,1)
+ assert.equal(store.studio.moves12[0].keys.length,18)
+ a.reward();a.owner('');a.tick(40)
+ assert.equal(count(),799)
+ a.owner('TEST');a.claim();a.tick(10);a.tick()
+ assert.equal(count(),781)
+ assert.equal(store.studio.moves12.length,0)
+ assert.match(field('pointStatus41').textContent,/18장 제출 확인/)
+ assert.deepEqual(store.studio.log12.map(r=>r.names.length),[18,4])
+ const reward={a:'Gouiri',r:86,n:'1',l:'4',c:'100',u:true,special:true,pos:['ST']}
+ await a.packs.arrive(reward)
+ assert.equal(count(),782)
+ assert.deepEqual(store.studio.log12.map(r=>r.names.length),[1,18,4])
+ assert.ok(!store.studio.dirty)
+ assert.doesNotMatch(field('syncStatus').textContent,/전체 갱신|미확정/)
+})
+test('last score can complete without the second dialog and storage never debits the club',async()=>{
+ for(const storage of [true,false]){
+  const a=await season43()
+  a.begin(14400,18,630,{storage,secondary:false})
+  a.reward();a.tick(10);a.claim();a.tick()
+  assert.equal(a.store.studio.pool.length,storage?803:785)
+  assert.equal(a.store.studio.moves12.length,0)
+  assert.match(a.field('pointStatus41').textContent,storage?/SBC Storage · 18장 제출 확인/:/Club · 18장 제출 확인/)
+ }
+})
+test('without a second dialog, mixed or ambiguous club submissions require reconciliation only after a receipt',async()=>{
+ for(const mixed of [false,true]){
+  for(const outcome of ['cancel','partial','final']){
+   const a=await season43(),final=outcome!=='partial'
+   a.begin(final?14400:0,18,630,{secondary:false,mixed,unknown:!mixed})
+   assert.equal(a.store.studio.moves12.length,0)
+   if(outcome==='cancel')a.click('Cancel')
+   if(final){a.reward();a.claim()}
+   else a.clean(630)
+   a.tick();a.tick()
+   assert.equal(a.store.studio.pool.length,803)
+   assert.equal(a.store.studio.moves12.length,outcome==='cancel'?0:1)
+   if(outcome!=='cancel'){
+    const [hold]=a.store.studio.moves12
+    assert.equal(hold.keys.length,0)
+    assert.equal(hold.unidentified,true)
+    assert.match(a.field('syncStatus').textContent,/전체 갱신/)
+   }
+   assert.doesNotMatch(a.field('pointStatus41').textContent,/제출 확인/)
+  }
+ }
+})
+test('a generic Confirm Submission caption cannot clear the pending receipt for a normal squad',async()=>{
+ const a=await season43()
+ a.Web.isSquad12=()=>true
+ a.Web.submittedKeys=()=>[a.Web.cardKey(a.store.studio.pool[0])]
+ a.ctx.document.body.innerText=a.name
+ a.click('Submit')
+ assert.equal(a.store.studio.moves12.length,1)
+ a.click('Confirm Submission')
+ a.reward();a.claim()
+ assert.equal(a.store.studio.pool.length,802)
+ assert.equal(a.store.studio.moves12.length,0)
+})
+test('another reward, stale panel, different club, wrong tile or cancelled review cannot confirm a point exchange',async()=>{
+ for(const reason of ['other','stale','owner','score','cancel','missing keys']){
+  const a=await season43()
+  if(reason==='stale')a.reward()
+  a.begin(14400,18,630,{secondary:reason!=='cancel',unknown:reason==='missing keys'})
+  if(reason==='cancel')a.click('Cancel')
+  if(reason==='owner')a.owner('OTHER')
+  a.reward(reason==='other'?'Bundesliga POTM November':a.name,reason==='score'?'14,400/15,000':'15,000/15,000')
+  a.tick();a.tick();a.claim()
+  assert.equal(a.store.studio.pool.length,803,reason)
+  assert.equal(a.store.studio.moves12.length,reason==='cancel'?0:1,reason)
+  assert.doesNotMatch(a.field('pointStatus41').textContent,/제출 확인/,reason)
+ }
+})
+test('only a reconciled legacy warning is released, not an unresolved or unrelated move',async()=>{
+ const last={at:'01',text:'SBC 제출 · 제외 2장 · 현재 50장',names:['A 78','B 71']}
+ for(const reason of ['resolved','pending','wrong count','other','no receipt']){
+  const a=await studio({manual:true,setup:s=>{
+   s.dirty=reason==='other'?'카드 식별 충돌':'이동한 카드 식별 불가'
+   s.date=last.at;s.change=last.text;s.log12=reason==='no receipt'?[]:[last]
+   if(reason==='pending')s.moves12=[{club:s.club,kind:'sbc',keys:[],cards:[],name:'Unknown'}]
+   if(reason==='wrong count')s.pool.pop()
+  }})
+  a.Web.scan=()=>{throw Error('unexpected scan')}
+  assert.equal(await a.solve(),reason==='resolved'?7:0,reason)
+ }
+})
+
 

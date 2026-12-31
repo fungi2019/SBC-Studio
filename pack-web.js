@@ -1,6 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // English EA Web App only. Read visible controls. Never issue network requests,
 // interact with store prices, select a player pick or dispatch a bulk discard.
+// Like the squad editor, the pack menus can listen for a mouse press/release
+// instead of a standalone click. Send one gesture and never retry it.
+function packPress38(el,check,enabled){
+ check()
+ el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})
+ const box=el.getBoundingClientRect()
+ const params={view:window,bubbles:true,cancelable:true,button:0,
+  clientX:box.left+box.width/2,clientY:box.top+box.height/2}
+ for(const type of ['mousedown','mouseup','click']){
+  check()
+  if(el.isConnected===false||!enabled(el))break
+  el.dispatchEvent(new MouseEvent(type,{...params,buttons:type==='mousedown'?1:0}))
+ }
+}
 const PackWeb=(()=>{
 const clean=v=>String(v??'').normalize('NFC').replace(/[\uE000-\uF8FF]/g,' ').replace(/\s+/g,' ').trim()
 const titleOf=e=>clean(e?.innerText)||clean(e?.getAttribute?.('aria-label'))
@@ -233,6 +247,7 @@ const messages={
  packs:['스토어에서 내 팩(My Packs)을 여세요.','Open My Packs in the Store.'],
  items:['스토어의 미배정 아이템을 다시 여세요.','Reopen Unassigned in the Store.'],
  open:['팩 개봉 결과 미확인 · 다시 열지 않습니다.','Pack opening unconfirmed. No retry.'],
+ unchanged:['개봉 요청 후에도 같은 팩 목록이 보입니다. 보유 팩과 미배정 아이템을 확인하세요. 자동 재시도하지 않습니다.','The same pack list is still visible. Check My Packs and Unassigned. No automatic retry.'],
  ambiguous:['동일 카드가 여러 장입니다. 한 장을 직접 정리하세요.','Several identical cards. Handle one manually.'],
  selected:['선택한 아이템과 동작을 확인할 수 없습니다.','Cannot verify the selected item and its actions.'],
  quick:['단일 거래 가능 선수와 퀵셀 금액을 확인하세요.','Verify one tradeable player and the quick sell value.'],
@@ -317,11 +332,11 @@ function create({guard,owner,lang='ko'}){
   }
   fail(code)
  }
- // Deliberately one synchronous click. A timeout is not permission to retry.
+ // A timeout is not permission to retry.
  function click(el,allowDialog=false){
   if(allowDialog)check();else clear()
   if(!enabled(el))fail('busy')
-  el.click()
+  packPress38(el,check,enabled)
  }
  async function stable(read,code,limit=6000){
   let last=null
@@ -420,6 +435,7 @@ function create({guard,owner,lang='ko'}){
   await sleep(140)
   const current=find()
   if(!current||current.button!==chosen.button)fail('busy')
+  const before=JSON.stringify(state().packs)
   click(current.button)
   let skipped=false
   return stable(()=>{
@@ -432,7 +448,10 @@ function create({guard,owner,lang='ko'}){
     if(skip){skipped=true;click(skip)}
    }
    return null
-  },'open',22000)
+  },'open',22000).catch(e=>{
+   if(e.code==='open'&&activeOwned()&&JSON.stringify(state().packs)===before)fail('unchanged')
+   throw e
+  })
  }
  async function resume({items=false}={}){
   clear()

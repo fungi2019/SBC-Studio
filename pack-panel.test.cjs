@@ -139,6 +139,134 @@ test('pack choices deduplicate types, opening only the requested pack, with no s
  assert.equal(p.store[pending],null)
  assert.deepEqual(p.errors,[])
 })
+test('language changes preserve the selected pack, limits and rules in open and closed panels',async()=>{
+ for(const open of [true,false])for(const all of [true,false]){
+  const p=await panel({packs:[{key:'a',name:'A'},{key:'b',name:'B'}]})
+  p.$('pick37').value='b';p.$('limit37').value='4';p.$('all37').checked=all
+  p.configure({...desired,cut:86})
+  p.$('packs37').open=open
+  p.state.locale='ko-KR'
+  await p.$('language31').onchange()
+  if(!open){
+   p.$('packs37').open=true
+   p.$('packs37').ontoggle()
+   await turn()
+  }
+  assert.equal(p.$('pick37').value,'b')
+  assert.equal(p.$('limit37').value,'4')
+  assert.equal(p.$('all37').checked,all)
+  assert.equal(p.$('limit37').disabled,all)
+  assert.equal(p.$('cut37').value,'86')
+  assert.equal(p.$('high37').value,'transfer')
+  assert.equal(p.$('low37').value,'quick')
+  await p.$('run37').click()
+  assert.ok(p.prompts[0].includes('B · 최대 '+(all?999:4)+'팩'))
+  assert.deepEqual(p.events,[])
+ }
+})
+test('refresh or language switch never broadens a missing type to all packs',async()=>{
+ const p=await panel({packs:[{key:'a',name:'A'},{key:'b',name:'B'}],answers:[true]})
+ p.$('pick37').value='b'
+ p.state.packs=[{key:'a',name:'A'}]
+ await p.$('read37').click()
+ assert.match(p.$('status37').textContent,/No more eligible packs/)
+ p.state.locale='ko-KR'
+ await p.$('language31').onchange()
+ assert.equal(p.$('pick37').value,'b')
+ await p.$('run37').click()
+ assert.equal(p.prompts.length,0)
+ assert.deepEqual(p.events,[])
+ p.state.packs.push({key:'b',name:'B'})
+ await p.$('read37').click()
+ await p.$('run37').click()
+ assert.equal(p.events[0],'open:b')
+})
+test('pack selection, limits and all checkbox are reset when the club changes',async()=>{
+ const p=await panel({packs:[{key:'b',name:'B'}]})
+ p.$('pick37').value='b';p.$('limit37').value='9';p.$('all37').checked=true
+ p.state.owner='Another'
+ await p.$('read37').click()
+ assert.equal(p.$('pick37').value,'')
+ assert.equal(p.$('limit37').value,'1')
+ assert.equal(p.$('all37').checked,false)
+ assert.equal(p.$('limit37').disabled,false)
+})
+test('every pack option persists before any run, including a finite limit hidden by All',async()=>{
+ const packs=[{key:'a',name:'Bronze'},{key:'b',name:'Silver'}]
+ const p=await panel({packs})
+ for(const [k,v] of [['cut',87],['high','transfer'],['low','quick'],['pick','b'],['limit',7],['all',true]]){
+  const el=p.$(k+'37')
+  if(k==='all')el.checked=v
+  else el.value=String(v)
+  await (el.oninput||el.onchange)()
+  assert.equal(p.store[prefs][k==='pick'?'pack':k],v)
+ }
+ assert.equal(p.prompts.length,0)
+ assert.deepEqual(p.events,[])
+ assert.deepEqual(p.store[prefs],{...desired,cut:87,pack:'b',caption:'Silver',limit:7,all:true})
+ const next=await panel({packs,store:p.store,locale:'ko-KR',answers:[false]})
+ for(const [key,value] of [['cut',87],['high','transfer'],['low','quick'],['pick','b'],['limit',7]])
+  assert.equal(next.$(key+'37').value,String(value))
+ assert.equal(next.$('all37').checked,true)
+ assert.equal(next.$('limit37').disabled,true)
+ assert.equal(next.$('risk37').hidden,false)
+ assert.equal(next.prompts.length,0)
+ next.$('all37').checked=false
+ await next.$('all37').onchange()
+ assert.equal(next.$('limit37').disabled,false)
+ await next.$('run37').click()
+ assert.match(next.prompts[0],/Silver · 최대 7팩/)
+ assert.equal(next.store[prefs].all,false)
+ assert.deepEqual(next.events,[])
+})
+test('remember an unavailable pack type after restart and never open another type in its place',async()=>{
+ const p=await panel({packs:[{key:'b',name:'Silver'}]})
+ p.$('pick37').value='b'
+ await p.$('pick37').onchange()
+ const next=await panel({packs:[{key:'a',name:'Bronze'}],store:p.store,answers:[true]})
+ assert.equal(next.$('pick37').value,'b')
+ assert.equal(next.$('pick37').selectedOptions[0].textContent,'Silver')
+ await next.$('run37').click()
+ assert.equal(next.prompts.length,0)
+ assert.deepEqual(next.events,[])
+ next.state.packs.push({key:'b',name:'Silver'})
+ await next.$('read37').click()
+ await next.$('run37').click()
+ assert.equal(next.events[0],'open:b')
+ assert.equal(next.store[prefs].pack,'b')
+ next.$('pick37').value=''
+ await next.$('pick37').onchange()
+ assert.equal(next.store[prefs].pack,'')
+})
+test('partial numeric edits keep valid preferences, legacy routing restores, and club changes cannot leak choices',async()=>{
+ const p=await panel({store:{[prefs]:desired}})
+ assert.equal(p.$('cut37').value,'84')
+ assert.equal(p.$('low37').value,'quick')
+ assert.equal(p.$('limit37').value,'1')
+ assert.equal(p.$('all37').checked,false)
+ p.$('limit37').value='33'
+ await p.$('limit37').oninput()
+ for(const [id,value] of [['cut37','8'],['limit37',''],['limit37','1.5'],['limit37','1000']]){
+  p.$(id).value=value
+  await p.$(id).oninput()
+ }
+ p.$('high37').value='ask'
+ await p.$('high37').onchange()
+ assert.equal(p.store[prefs].cut,84)
+ assert.equal(p.store[prefs].limit,33)
+ p.state.owner='Other'
+ p.$('cut37').value='90';await p.$('cut37').oninput()
+ assert.equal(p.$('limit37').value,'1')
+ assert.equal(p.$('low37').value,'club')
+ assert.equal(p.store['studio.packs37.prefs.Other'],undefined)
+ p.$('limit37').value='5';await p.$('limit37').oninput()
+ assert.equal(p.store['studio.packs37.prefs.Other'].limit,5)
+ p.state.owner='First'
+ await p.$('read37').click()
+ assert.equal(p.$('limit37').value,'33')
+ assert.equal(p.$('high37').value,'ask')
+ assert.equal(p.$('cut37').value,'84')
+})
 test('84 threshold persists by club, including the boundary, but quick consent is per run',async()=>{
  const p=await panel({initial:[player('Low',83),player('At',84),player('Free',89,true)],answers:[false,true]})
  p.configure()
@@ -146,11 +274,12 @@ test('84 threshold persists by club, including the boundary, but quick consent i
  assert.match(p.$('legend37').textContent,/OVR 84 and above → Transfer List\nBelow 84 → Quick sell/)
  await p.$('sort37').click()
  assert.match(p.prompts[0],/including non-duplicates/)
- assert.deepEqual(p.store,{})
+ const saved={...desired,pack:'',caption:'',limit:1,all:false}
+ assert.deepEqual(p.store,{[prefs]:saved})
  assert.deepEqual(p.events,[])
  await p.$('sort37').click()
  assert.deepEqual(p.events,['quick:Low','transfer:At','club:Free','arrive:Free'])
- assert.deepEqual(p.store[prefs],desired)
+ assert.deepEqual(p.store[prefs],saved)
  assert.equal(p.store[pending],null)
  assert.match(p.$('status37').textContent,/275 coins/)
  const next=await panel({initial:[player('Next')],store:p.store,answers:[false]})

@@ -51,7 +51,7 @@ function context({owner,guard,lang}){
  function tap(el){
   check()
   if(!enabled(el))fail('버튼이 변경되었습니다. 직접 확인하세요.','The control changed. Check the screen.')
-  el.click()
+  packPress38(el,check,enabled)
  }
  return {check,wait,tap,fail}
 }
@@ -264,12 +264,73 @@ function receipt(base,wanted,source,card){
  if(!dialogs.length&&reviewButton&&sameRules(d,base)&&d.current===wanted&&s?.total===0&&!all(work).some(selected)){
   return !s[source].active||!rows().some(v=>identity(v,card))
  }
- if(wanted!==base.target)return false
+ return wanted===base.target&&namedReward(base.name,dialogs)
+}
+function namedReward(name,dialogs){
  const claimed=single(all('button').filter(b=>enabled(b)&&/^Claim Rewards?[!.]?$/i.test(label(b))))
  if(!claimed||dialogs.some(d=>!d.contains(claimed)))return false
  const box=dialogs[0]||claimed.parentElement?.parentElement
- return !!box&&box!==document.body&&box.innerText.split('\n').some(line=>clean(line)===base.name)
+ return !!box&&box!==document.body&&box.innerText.split('\n').some(line=>clean(line)===name)
 }
+
+// Manual point exchanges are observations only. A picker can display the
+// forecast before confirmation, so a changed header alone is not a receipt.
+function manualPicker(){
+ if(!all(tabsSelector).length)return null
+ const s=state(),d=current(),reviewButton=button('Review Selection')
+ if(!s||!d?.owner||!d.name||!reviewButton||all(reviewView).length||modals().length)return null
+ const cleanPicker=s.total===0&&!enabled(reviewButton)&&!button('Confirm Submission')&&!all(work).some(selected)
+ return {name:d.name,club:d.owner,current:d.current,target:d.target,clubCount:s.club.count,
+  storageCount:s.storage.count,total:s.total,clean:cleanPicker}
+}
+function manualReview(){
+ const box=single(all(reviewView))
+ const count=integer(label(box).match(/Review Selection\s*\(([\d,]+) Selected\)/i)?.[1]||'')
+ if(!count||!button('Confirm Submission'))return null
+ const a=all(work,box).map(item)
+ if(a.length!==count||!a.every(v=>Number.isSafeInteger(v.points)&&v.points>0))return {count}
+ return {count,points:a.reduce((n,v)=>n+v.points,0)}
+}
+function scoreTile43(t){
+ const hits=all('.ut-sbc-set-tile-view').filter(el=>label(single(all('.tileTitle',el)))===t.name)
+ if(!hits.length)return null
+ if(hits.length!==1)return false
+ const parts=label(single(all('.ut-sbc-set-tile-view--score-value',hits[0]))).split('/').map(v=>integer(v.trim()))
+ return parts.length===2&&parts[0]===t.wanted&&parts[1]===t.target
+}
+// EA replaces the picker on completion. The reward panel can be dismissed
+// before the next poll. Match its own title, not a title in the list behind it.
+function rewardOpen43(){
+ return all('.game-rewards-view').length>0
+}
+function manualFinal43(t){
+ if(!t||t.rewardOpen||!t.club||Web.clubName()!==t.club||!t.name||
+    !Number.isSafeInteger(t.before)||t.before<0||!Number.isSafeInteger(t.target)||
+    t.before>=t.target||t.wanted!==t.target||!Number.isSafeInteger(t.points)||
+    t.points<t.target-t.before)return false
+ const panel=single(all('.game-rewards-view'))
+ if(!panel||all(reviewView).length||button('Confirm Submission')||all(tabsSelector).length||
+    all('.ut-one-click-sbc-submit-confirm-popup-view').length)return false
+ const claim=single(all('button',panel).filter(b=>enabled(b)&&/^Claim Rewards?[!.]?$/i.test(label(b))))
+ if(!claim||!panel.innerText.split('\n').some(line=>clean(line)===t.name))return false
+ // Another SBC can have the same target. If this tile is visible, require
+ // its own final score (EA caps overpayments at the target).
+ return scoreTile43(t)!==false
+}
+function manualResult(t){
+ if(!t||Web.clubName()!==t.club||!Number.isSafeInteger(t.wanted)||t.wanted<=t.before||
+    all(reviewView).length||button('Confirm Submission'))return false
+ if(t.rewardOpen||all('.ut-one-click-sbc-submit-confirm-popup-view').length)return false
+ if(rewardOpen43())return manualFinal43(t)
+ const p=manualPicker()
+ if(p?.clean&&p.club===t.club&&p.name===t.name&&p.target===t.target&&p.current===t.wanted)return true
+ if(Web.title()==='SBC'&&!modals().length&&!all(work).length){
+  const matched=scoreTile43(t)
+  if(matched!==null)return matched
+ }
+ return t.wanted===t.target&&namedReward(t.name,modals())
+}
+
 let busy=false
 async function submit(opts){
  const {source,owner,route,confirm,beforeSubmit}=opts,io=context(opts)
@@ -344,6 +405,6 @@ async function submit(opts){
   throw error
  }finally{busy=false}
 }
-return {list,current,submit}
+return {list,current,submit,manualPicker,manualReview,manualResult,manualFinal43,rewardOpen43}
 })()
 if(typeof module!=='undefined')module.exports=PackPoints

@@ -6,7 +6,7 @@ const fs=require('node:fs'),vm=require('node:vm')
 
 function fixture(options={}){
  const q={a:'Pauels',r:73,c:'131358',n:'21',l:'2228',pos:['GK'],u:true,special:false,...options.q}
- const searches=[],clicks=[],logs=[],edits=[]
+ const searches=[],clicks=[],logs=[],edits=[],progress=[]
  let screen='pitch',now=0,choosing='',suggest=false,placed=null,selected=null,pages=[],page=0
  const el=(innerText='',children={},click)=>({
   innerText,children,classList:{contains:()=>false},getClientRects:()=>[1],closest:()=>null,
@@ -18,8 +18,9 @@ function fixture(options={}){
   const name=el(v.a,{},()=>{selected=v;screen='compare'})
   name.classList.contains=c=>c==='untradeable'&&v.u
   const img=['flags/'+v.n,'leagues/'+v.l,'clubs/'+v.c].map(k=>({src:'/img/'+k+'.png'}))
-  const row=el(v.a,{img,'.name':[name],'.rating':[el(String(v.r))],'.position,.otherPositions':[el('GK')],
-   '.player.item':[{className:'player item '+(v.special?'special':'common')+(v.loan?' loan':'')}]})
+  const row=el(v.a+' '+(v.stats||''),{img,'.name':[name],'.rating':[el(String(v.r))],'.position,.otherPositions':[el(v.pos[0])],
+   '.player.item':[{className:'player item '+(v.special?'specials':'common')+(v.loan?' loan':''),
+    getAttribute:key=>key==='data-rarity-name'?v.liveLabel:null}]})
   if(v.evo)row.children['.ut-item-player-state-indicator-view']=[{className:'academy-graduate'}]
   return row
  }
@@ -27,6 +28,11 @@ function fixture(options={}){
  slot.classList.contains=c=>c==='ui-slot-selected'
  const pitch=[slot,...Array.from({length:10},()=>({...el('',{'.label':[el('Locked')]}),classList:{contains:c=>c==='locked'}}))]
  const rows=['My Club','Quality','Rarity','Position','Chemistry Style'].map(label=>el(label,{},()=>choosing=label))
+ const rarityMenu=el('',{'ul.inline-list li':(options.labels||[]).map(label=>el(label,{},()=>{
+  rows[2].innerText=options.replaced||label;choosing=''
+ }))})
+ rarityMenu.classList.contains=c=>c==='is-open'&&choosing==='Rarity'
+ rows[2].closest=s=>s==='.inline-list-select'&&!options.missingMenu?rarityMenu:null
  const name=Object.assign(el(),{value:'',focus(){},blur(){suggest=false},placeholder:'Type Player Name',
   dispatchEvent(evt){if(evt.type==='input')suggest=!!options.name}})
  const selection=el(q.a,{'.btn-text':[el(q.a)],'.btn-subtext':[el(String(q.r))]},()=>suggest=false)
@@ -78,6 +84,7 @@ function fixture(options={}){
   if(typeof pages==='function')pages=pages(q,other)
   pages=pages.map(cards=>cards.map(player))
  })
+ if(options.race)search.scrollIntoView=()=>{rows[2].innerText='Rarity'}
  const nav=el('Club Search',{'button.ut-navigation-button-control':[el('Back',{},()=>screen='form')]})
  const doc={
   body:{get innerText(){return 'Est. Jan 2020\nTEST\n'+(screen==='compare'?'Compare\n'+selected.a:screen==='results'&&!pages[page].length?'No results found':'')}},
@@ -105,6 +112,7 @@ function fixture(options={}){
     }))
    }
    if(screen==='results'){
+    if(s.includes('.ut-club-search-results-view')&&options.header)return [el(options.header)]
     if(s==='li.listFUTItem')return pages[page]
     if(s==='.ut-navigation-bar-view')return [nav]
    }
@@ -115,10 +123,11 @@ function fixture(options={}){
  const ctx=vm.createContext({document:doc,window:{},location:{pathname:'/ultimate-team/web-app/'},
   getComputedStyle:()=>({visibility:'visible'}),MouseEvent:Event,KeyboardEvent:Event,Event,
   Date:class extends Date{static now(){return now}},setTimeout(fn,ms){now+=ms;fn()}})
- for(const f of ['data.js','reference.js','directory.js','solver.js','repeat.js','web.js'])vm.runInContext(fs.readFileSync(__dirname+'/'+f,'utf8'),ctx)
+ for(const f of ['data.js','reference.js','directory.js','solver.js','repeat.js','protection.js','bio40.js','web.js'])vm.runInContext(fs.readFileSync(__dirname+'/'+f,'utf8'),ctx)
  const Web=vm.runInContext('Web',ctx),index=vm.runInContext('SBCData.sets.push(Web.detect())-1',ctx)
- const place=()=>Web.place(index,{s:[q]},msg=>logs.push(msg))
- return {place,searches,clicks,logs,edits,q,placed:()=>placed}
+ if(options.chem)vm.runInContext('SBCData.sets.at(-1).chem=1',ctx)
+ const place=()=>Web.place(index,{s:[q]},msg=>logs.push(msg),s=>progress.push({active:s.active,done:[...s.done]}))
+ return {place,searches,clicks,logs,edits,q,progress,placed:()=>placed,locks:()=>Web.locks(index,[q])}
 }
 
 test('name match places immediately, without touching rating or tier filters',async()=>{
@@ -208,4 +217,69 @@ test('tier fallback can still paginate, but exhausted searches never place a sim
  await assert.rejects(g.place(),/일치 카드 없음/)
  assert.equal(g.placed(),null)
  assert.deepEqual(g.searches.map(x=>x[0]),['name','ovr','tier'])
+})
+
+const campaign='Winter Wildcards'
+function manual(options={}){
+ return fixture({name:q=>[[q]],labels:[campaign],...options,
+  q:{special:true,manualSpecial:true,bioLabel:campaign,liveLabel:campaign,...options.q}})
+}
+test('opt-in manual placement uses only the exact rarity, reports confirmed progress and never submits',async()=>{
+ for(const label of [campaign,'Base ICON','Base Hero','Winter Wildcards Hero Red']){
+  const f=manual({labels:['Gold',label+' Red',label],q:{bioLabel:label,liveLabel:label}})
+  await f.place()
+  assert.equal(f.placed(),f.q)
+  assert.deepEqual(f.searches,[['tier','','','Quality',label]])
+  assert.deepEqual(f.edits,[])
+  assert.deepEqual(f.progress,[{active:0,done:[false]},{active:-1,done:[true]}])
+  assert(!f.clicks.includes('Submit'))
+  assert.equal(f.locks().length,1)
+  assert.equal(require('./repeat').safePlan('Placement',{s:[f.q]}),false)
+ }
+})
+test('special eligibility requires complete opt-in evidence and a non-chemistry challenge',async()=>{
+ for(const q of [{active:true},{loan:true},{protected:true},{evo:'completed'},{incomplete:true},
+  {manualSpecial:false},{bioLabel:undefined},{bioLabel:'Team of the Week'},{bioLabel:'Gold Rare'},
+  {bioLabel:'Unknown special'},{bioLabel:'Rarity #701'},{u:undefined},{special:false},{totw:true}]){
+  const f=manual({q})
+  await assert.rejects(f.place(),/보호 카드/)
+  assert.deepEqual(f.clicks,[])
+ }
+ const chemistry=manual({chem:true})
+ await assert.rejects(chemistry.place(),/보호 카드/)
+ assert.deepEqual(chemistry.clicks,[])
+})
+test('missing, ambiguous or replaced Rarity controls never trigger a broader search',async()=>{
+ for(const options of [{labels:[]},{labels:[campaign+' Red']},{labels:[campaign,campaign]},
+    {missingMenu:true},{replaced:campaign+' Red'},{race:true}]){
+  const f=manual(options)
+  await assert.rejects(f.place(),/희귀도 선택 확인 실패|화면이 바뀌었습니다/)
+  assert.deepEqual(f.searches,[])
+  assert.deepEqual(f.edits,[])
+  assert.equal(f.placed(),null)
+ }
+})
+test('mismatched, anonymous, untradeable-state, position, duplicate and protected results are rejected',async()=>{
+ for(const tier of [q=>[[{...q,liveLabel:'Another campaign'}]],q=>[[{...q,liveLabel:''}]],
+   q=>[[{...q,special:false,liveLabel:''}]],q=>[[{...q,pos:['ST']}]],q=>[[{...q,u:false}]],
+   q=>[[{...q,loan:true}]],q=>[[{...q,evo:true}]],q=>[[q,q]]]){
+  const f=manual({tier})
+  await assert.rejects(f.place(),/불일치|일치 카드 없음|동일 카드 여러 장/)
+  assert.equal(f.searches.length,1)
+  assert.equal(f.placed(),null)
+  assert.deepEqual(f.progress,[{active:0,done:[false]}])
+ }
+})
+test('anonymous search rows require matching visible stats or rarity and cannot become anonymous pre-existing locks',async()=>{
+ const stats='DIV 77 HAN 79 KIC 75 REF 83 SPD 49 POS 76'
+ const bioFingerprint=JSON.stringify(['Pauels',73,'21','2228','131358','GK',true,'','77-79-75-83-49-76'])
+ for(const options of [{header:campaign},{q:{stats,bioFingerprint}}]){
+  const f=manual({...options,q:{...options.q,liveLabel:''}})
+  await f.place()
+  assert.equal(f.placed(),f.q)
+  assert.throws(f.locks,/기존 카드를 확정/)
+ }
+ const changed=manual({header:campaign,q:{stats,bioFingerprint:bioFingerprint.replace('77-','78-'),liveLabel:''}})
+ await assert.rejects(changed.place(),/불일치/)
+ assert.equal(changed.placed(),null)
 })

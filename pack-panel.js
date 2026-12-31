@@ -30,6 +30,35 @@ function mount(env){
  const stats=s=>[s.opened+' '+t('팩','packs'),...['club','storage','transfer','quick','points'].filter(k=>s[k]).map(k=>word(k)+' '+s[k]),s.coins?'+'+s.coins.toLocaleString()+' '+t('코인','coins'):''].filter(Boolean).join(' · ')
  const fields=()=>({cut:Number($('cut37').value),high:$('high37').value,low:$('low37').value})
  const id=(type,c=owner)=>'studio.packs37.'+type+'.'+c
+ const defaults={cut:84,high:'club',low:'club',pack:'',caption:'',limit:1,all:false}
+ const rule=v=>['club','transfer','quick','ask'].includes(v)
+ const valid=(n,lo,hi)=>Number.isInteger(n)&&n>=lo&&n<=hi
+ // Never persist a per-run consent or a partial numeric edit. Older releases
+ // saved only the routing policy, so default missing controls independently.
+ function preferences(o={},prior=defaults){
+  const pack=typeof o.pack==='string'?o.pack:prior.pack
+  return {cut:valid(o.cut,45,99)?o.cut:prior.cut,
+   high:rule(o.high)?o.high:prior.high,low:rule(o.low)?o.low:prior.low,
+   pack,caption:pack&&typeof o.caption==='string'?o.caption:'',
+   limit:valid(o.limit,1,999)?o.limit:prior.limit,all:o.all===true}
+ }
+ let prefs=defaults
+ const selection=()=>({pack:$('pick37').value,caption:$('pick37').selectedOptions?.[0]?.textContent,
+  limit:$('limit37').value,all:$('all37').checked})
+ function changed(){
+  if(active||env.unavailable())return
+  if(!owner||owner!==Web.clubName())return reload()
+  summarize()
+  const c=owner,next=preferences({...fields(),...selection(),limit:Number($('limit37').value)},prefs)
+  if(JSON.stringify(next)===JSON.stringify(prefs))return
+  const before=prefs
+  prefs=next
+  return kv.set({[id('prefs',c)]:next}).catch(()=>{
+   if(owner!==c||prefs!==next)return
+   prefs=before
+   msg(t('팩 설정을 저장하지 못했습니다.','Could not save pack settings.'),true)
+  })
+ }
  const describe=o=>o.high===o.low?t('모든 거래 가능 선수','All tradeable players')+' → '+word(o.high):
   'OVR '+o.cut+t(' 이상',' and above')+' → '+word(o.high)+'\n'+t('미만','Below')+' '+o.cut+' → '+word(o.low)
  function summarize(){
@@ -50,26 +79,33 @@ function mount(env){
   const key=id('prefs',c),pendingKey=id('pending',c)
   const [data,pending]=await Promise.all([owner===c?null:kv.get(key),kv.get(pendingKey)])
   if(ticket!==loaded||active||c!==Web.clubName())return
+  let {pack:chosen,caption}=selection()
   if(owner!==c){
    owner=c
-   restore({cut:84,high:'club',low:'club'})
-   if(data?.[key])restore(data[key])
+   prefs=preferences(data?.[key]||{})
+   restore(prefs)
+   $('limit37').value=String(prefs.limit);$('all37').checked=prefs.all
+   chosen=prefs.pack;caption=prefs.caption
   }
   held=pending[pendingKey]
   const view=PackWeb.create({owner:c,guard:()=>{},lang:lang()}).state()
-  const menu=$('pick37'),chosen=menu.value
+  const menu=$('pick37')
   const options=new Map()
   for(const pack of view.packs)if(!options.has(pack.key))options.set(pack.key,pack.name)
   menu.replaceChildren(new Option(t('내 팩 · 전체 종류','My Packs · All types'),''))
   for(const [key,text] of options)menu.append(new Option(text,key))
-  if(options.has(chosen))menu.value=chosen
+  // A vanished selection must not silently broaden the run to all pack types.
+  const missing=chosen&&!options.has(chosen)
+  if(missing)menu.append(new Option(caption||chosen,chosen))
+  menu.value=chosen
   if(view.screen==='items')msg(t('미배정 아이템 ','Unassigned items · ')+view.items.length+t('개 · 먼저 정리합니다.',' · Sort these first.'))
+  else if(view.screen==='packs'&&missing)msg(word('exhausted'),true)
   else if(view.screen==='packs')msg(t('개봉 가능한 팩 종류 ','Eligible pack types · ')+options.size)
   else msg(word('where'))
   summarize()
  }
  function render(){
-  const old=$('cut37')?.value?fields():null
+  const old=owner?{...fields(),cut:$('cut37').value,...selection()}:null
   box.innerHTML=`<style>
   #packs37 summary {color:#91eed1;font-size:14px}#packs37 small{display:block;line-height:1.5;margin-top:5px}
   #packs37 select{font-size:13px;margin:4px 0}
@@ -101,10 +137,18 @@ function mount(env){
   <button id="stop37" class="wide" hidden>${t('팩 작업 중지','Stop pack run')}</button>`
   for(const key of ['low37','high37']){
    for(const k of ['club','transfer','quick','ask'])$(key).append(new Option(k==='club'?t('클럽 우선','Club first'):word(k),k))
-   $(key).onchange=summarize
+   $(key).onchange=changed
   }
   restore(old)
-  $('all37').onchange=$('cut37').oninput=summarize
+  if(old){
+   $('limit37').value=old.limit;$('all37').checked=old.all
+   if(old.pack){
+    $('pick37').append(new Option(old.caption||old.pack,old.pack))
+    $('pick37').value=old.pack
+   }
+  }
+  $('pick37').onchange=$('all37').onchange=changed
+  for(const k of ['cut37','limit37'])$(k).onchange=$(k).oninput=changed
   $('read37').onclick=reload
   $('release37').onclick=async()=>{
    if(!held||env.unavailable()||owner!==Web.clubName())return
@@ -251,7 +295,6 @@ function mount(env){
     const key=id('pending')
     held=(await kv.get(key))[key]
     if(held)throw error('pending')
-    await kv.set({[id('prefs')]:{cut:opts.cut,high:opts.high,low:opts.low}})
     guard()
     if(web.state().screen!==screen.screen)throw error('changed')
     await PackRun.run({...opts,quickConsent:quick},io)
@@ -287,7 +330,7 @@ function mount(env){
  const old=$('language31').onchange
  $('language31').onchange=async function(e){
   await old?.call(this,e)
-  if(!active){render();if(box.open)reload()}
+  if(!active){render();if(box.open)await reload()}
  }
 }
 return {mount}

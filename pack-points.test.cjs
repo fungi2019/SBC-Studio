@@ -4,7 +4,7 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm')
 const Solver=require('./solver.js')
-const source=fs.readFileSync(__dirname+'/pack-points.js','utf8')
+const source=['pack-web.js','pack-points.js'].map(s=>fs.readFileSync(__dirname+'/'+s,'utf8')).join('\n')
 const work='.ut-one-click-sbc-work-area-item-view'
 const tabs='.ut-one-click-sbc-work-area-view--tabs .ea-filter-bar-item-view'
 const pack={a:'Duplicate',r:51,n:'3',l:'4',c:'5',pos:['CB'],u:true,special:false}
@@ -17,7 +17,9 @@ function node(text='',cls='',children={},action=()=>{}){
   querySelectorAll(sel){return this.children[sel]||[]},
   querySelector(sel){return this.querySelectorAll(sel)[0]||null},
   contains(el){return Object.values(children).some(x=>x.includes(el))},
-  closest(){return this.disabled?this:null},click(){action()}}
+  closest(){return this.disabled?this:null},scrollIntoView(){},
+  getBoundingClientRect(){return {left:2,top:3,width:28,height:15}},
+  dispatchEvent(e){if(e.type==='click')action()}}
 }
 function row(q,active,tap){
  const sub={
@@ -97,12 +99,13 @@ function scene(o={}){
   detect:()=>stage==='menu'?null:Solver.pointChallenge(name,(score+(choice?20:0))+'/7,500',
    time<(o.loadRules||0)||o.noReviewRules&&stage!=='pick'?[]:['OVR Min: 45']),
   visit:async()=>openSbc()}
- const ctx={Web,Solver,document,getComputedStyle:()=>({visibility:'visible'}),Date:{now:()=>time},
+ const ctx={Web,Solver,document,window:{},MouseEvent:class{constructor(type){this.type=type}},
+  getComputedStyle:()=>({visibility:'visible'}),Date:{now:()=>time},
   setTimeout:(f,ms)=>{time+=ms;if(loadAt!=null&&time>=loadAt){loadAt=null;events.push('loaded');draw()}f()}}
  const api=vm.runInNewContext(source+'\nPackPoints',ctx)
  const req={owner,source:'storage',route,card:pack,lang:'en',guard:()=>true,
   confirm:async info=>{events.push('user');return true},beforeSubmit:async()=>{events.push('durable')}}
- return {api,account,events,req,clicked:()=>clicked,run:arg=>api.submit({...req,...arg})}
+ return {api,account,events,req,dom:()=>dom,clicked:()=>clicked,run:arg=>api.submit({...req,...arg})}
 }
 test('lists only open unambiguous point challenges and can navigate to one',async()=>{
  const s=scene({menu:true})
@@ -215,3 +218,39 @@ test('changed review rules never lead to a submission',async()=>{
  await assert.rejects(s.run(),/changed on review/)
  assert.equal(s.clicked(),0)
 })
+test('manual receipt reads storage counts, excludes the forecast, and checks the target and owner',()=>{
+ const s=scene(),click=el=>el.dispatchEvent({type:'click'})
+ const t={name,club:owner,before:200,wanted:220,target:7500}
+ const snap=()=>s.api.manualPicker()
+ assert.equal(snap().clean,true)
+ assert.equal(snap().current,200)
+ click(s.dom()[tabs][1])
+ click(s.dom()[work][0])
+ s.dom()[tabs][1].innerText='SBC Storage (1)'
+ assert.equal(snap().storageCount,1)
+ assert.equal(snap().clubCount,0)
+ assert.equal(snap().current,220)
+ assert.equal(snap().clean,false)
+ assert.equal(s.api.manualResult(t),false)
+ click(s.dom().button[0])
+ assert.equal(s.api.manualReview().points,20)
+ assert.equal(s.api.manualResult(t),false)
+ click(s.dom().button[0])
+ assert.equal(s.api.manualResult(t),false)
+ click(s.dom()['[role="dialog"],.ut-dialog-view,.ea-dialog-view,.ut-prompt-modal,.ut-popup-view,.ut-modal-view,.dialog-view,.ea-dialog,.ut-dialog'][0].querySelector('button'))
+ assert.equal(s.api.manualResult(t),true)
+ assert.equal(s.api.manualResult({...t,name:'Other'}),false)
+ assert.equal(s.api.manualResult({...t,target:8000}),false)
+ assert.equal(s.api.manualResult({...t,wanted:240}),false)
+ s.account.owner='other'
+ assert.equal(s.api.manualResult(t),false)
+ assert.equal(s.clicked(),1)
+})
+test('manual result uses only a unique SBC menu tile matching the exact target and delta',()=>{
+ const s=scene({menu:true})
+ const t={name,club:owner,before:180,wanted:200,target:7500}
+ assert.equal(s.api.manualResult(t),true)
+ assert.equal(s.api.manualResult({...t,wanted:210}),false)
+ assert.equal(s.api.manualResult({...t,name:'Twin',before:40,wanted:50,target:90}),false)
+})
+
